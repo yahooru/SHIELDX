@@ -40,9 +40,7 @@ ShieldX only shows live market data. If SoDEX or SoSoValue is unavailable, the d
 
 ## Current Product
 
-- Landing page customized from the v0 template while preserving its dark UI, liquid CTA animation, animated cards, carousel, and visual flow.
-- Separate `/dashboard` app experience.
-- Live SoDEX market integration:
+ - Live SoDEX market integration:
   - `GET /markets/tickers`
   - `GET /accounts/{userAddress}/state`
   - `GET /accounts/{userAddress}/orders`
