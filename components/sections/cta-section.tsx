@@ -15,10 +15,10 @@ export function CtaSection() {
             <LiquidCtaButton>Launch Dashboard</LiquidCtaButton>
           </Link>
           <Link
-            href="#roadmap"
+            href="#flow"
             className="group flex items-center gap-2 px-6 py-3 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors"
           >
-            <span>View roadmap</span>
+            <span>View flow</span>
             <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform duration-300" />
           </Link>
         </div>

@@ -5,7 +5,7 @@ const footerLinks = {
   product: [
     { label: "Features", href: "/#features" },
     { label: "Dashboard", href: "/dashboard" },
-    { label: "Roadmap", href: "/#roadmap" },
+    { label: "Protection Flow", href: "/#flow" },
     { label: "SoDEX Docs", href: "https://sodex.com/documentation" },
   ],
   company: [

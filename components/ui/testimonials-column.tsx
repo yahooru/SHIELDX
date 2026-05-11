@@ -42,7 +42,7 @@ export const TestimonialsColumn = (props: {
                     <img
                       width={40}
                       height={40}
-                      src={image || "/placeholder.svg"}
+                      src={image}
                       alt={name}
                       className="h-10 w-10 rounded-full object-cover ring-2 ring-zinc-800"
                     />

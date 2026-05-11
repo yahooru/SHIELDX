@@ -20,8 +20,7 @@ import {
 } from "lucide-react"
 import { LiquidCtaButton } from "@/components/buttons/liquid-cta-button"
 import {
-  FALLBACK_ASSETS,
-  FALLBACK_SIGNALS,
+  EMPTY_MARKET_SIGNALS,
   PROTECTION_MODES,
   buildProtectionPlan,
   calculateRiskSummary,
@@ -197,14 +196,15 @@ export function ShieldXDashboard() {
     }
   }, [])
 
-  const assets = market?.assets?.length ? market.assets : FALLBACK_ASSETS
-  const signals = market?.signals ?? FALLBACK_SIGNALS
+  const assets = useMemo(() => market?.assets ?? [], [market?.assets])
+  const signals = useMemo(() => market?.signals ?? EMPTY_MARKET_SIGNALS, [market?.signals])
   const risk = useMemo(() => calculateRiskSummary(assets, signals, mode), [assets, signals, mode])
   const previewPlan = useMemo(() => buildProtectionPlan(mode, assets, signals), [assets, signals, mode])
   const activePlan = activation?.plan ?? previewPlan
   const network = VALUECHAIN_NETWORKS[environment]
   const isOnValueChain = wallet?.chainId?.toLowerCase() === network.chainIdHex.toLowerCase()
-  const sourceLabel = signals.sources.sosovalue === "live" ? "SoSoValue live" : "SoSoValue fallback"
+  const hasLiveMarketData = assets.length > 0 && signals.sources.sodex === "live"
+  const sourceLabel = getSourceLabel(signals.sources.sosovalue)
   const registryAddress = getRegistryAddress(environment)
 
   async function connectWallet() {
@@ -272,6 +272,10 @@ export function ShieldXDashboard() {
       }
 
       const plan = buildProtectionPlan(mode, assets, signals)
+      if (plan.orders.length === 0) {
+        throw new Error("Live SoDEX market data is required before ShieldX can prepare protection orders.")
+      }
+
       const planHash = await sha256Hex(JSON.stringify({ plan, wallet: nextWallet.address, environment }))
       const signature = await signProtectionIntent(nextWallet.address, planHash, plan)
       const signedPlan: ProtectionPlan = {
@@ -440,9 +444,19 @@ export function ShieldXDashboard() {
         ) : null}
 
         <div className="grid gap-4 md:grid-cols-4">
-          <MetricCard icon={Activity} label="Portfolio Risk" value={`${risk.score}/100`} detail={risk.level} />
-          <MetricCard icon={ShieldCheck} label="Health Score" value={`${risk.healthScore}/100`} detail="Current wallet model" />
-          <MetricCard icon={Lock} label="Protected Funds" value={`${risk.protectedFundsPct}%`} detail={`${modeLabel(mode)} mode`} />
+          <MetricCard icon={Activity} label="Portfolio Risk" value={hasLiveMarketData ? `${risk.score}/100` : "n/a"} detail={risk.level} />
+          <MetricCard
+            icon={ShieldCheck}
+            label="Health Score"
+            value={hasLiveMarketData ? `${risk.healthScore}/100` : "n/a"}
+            detail="Live market model"
+          />
+          <MetricCard
+            icon={Lock}
+            label="Protected Funds"
+            value={hasLiveMarketData ? `${risk.protectedFundsPct}%` : "n/a"}
+            detail={`${modeLabel(mode)} mode`}
+          />
           <MetricCard icon={Radio} label="SoDEX Liquidity" value={formatUsd(signals.sodexLiquidityUsd)} detail={signals.condition} />
         </div>
 
@@ -465,7 +479,7 @@ export function ShieldXDashboard() {
               </div>
 
               <div className="space-y-4">
-                {assets.map((asset, index) => (
+                {assets.length > 0 ? assets.map((asset, index) => (
                   <motion.div
                     key={asset.venueSymbol}
                     initial={{ opacity: 0, y: 12 }}
@@ -497,11 +511,13 @@ export function ShieldXDashboard() {
                       />
                     </div>
                     <div className="mt-3 flex items-center justify-between text-xs text-zinc-500">
-                      <span>{asset.allocation}% allocation</span>
+                      <span>{asset.allocation}% live risk weight</span>
                       <span>{asset.volatility24h.toFixed(2)}% volatility</span>
                     </div>
                   </motion.div>
-                ))}
+                )) : (
+                  <EmptyState title="Waiting for live markets" body="ShieldX waits for real SoDEX data before showing a protection model. Refresh once markets are available." />
+                )}
               </div>
             </Panel>
 
@@ -541,8 +557,12 @@ export function ShieldXDashboard() {
                   <p className="font-heading text-lg font-semibold text-zinc-100">One click protection</p>
                   <p className="mt-1 text-sm text-zinc-500">Signs the ShieldX intent and prepares SoDEX execution orders.</p>
                 </div>
-                <LiquidCtaButton onClick={activateProtection} className={isActivating ? "pointer-events-none opacity-70" : ""}>
-                  {isActivating ? "Activating" : "Protect My Portfolio"}
+                <LiquidCtaButton
+                  onClick={activateProtection}
+                  disabled={!hasLiveMarketData || isActivating}
+                  className={isActivating ? "pointer-events-none opacity-70" : ""}
+                >
+                  {isActivating ? "Activating" : hasLiveMarketData ? "Protect My Portfolio" : "Waiting for Data"}
                 </LiquidCtaButton>
               </div>
             </Panel>
@@ -557,7 +577,7 @@ export function ShieldXDashboard() {
               </div>
 
               <div className="space-y-3">
-                {activePlan.orders.map((order) => (
+                {activePlan.orders.length > 0 ? activePlan.orders.map((order) => (
                   <div
                     key={order.id}
                     className="grid gap-3 rounded-2xl border border-zinc-800/60 bg-zinc-950/70 p-4 md:grid-cols-[1fr_auto]"
@@ -577,7 +597,9 @@ export function ShieldXDashboard() {
                       </p>
                     </div>
                   </div>
-                ))}
+                )) : (
+                  <EmptyState title="No protection orders yet" body="Orders are prepared only from live SoDEX markets and a signed wallet intent." />
+                )}
               </div>
             </Panel>
           </div>
@@ -653,11 +675,15 @@ export function ShieldXDashboard() {
                 <InfoRow label="SoSoValue" value={signals.sources.sosovalue} />
               </div>
               <div className="mt-5 space-y-3">
-                {signals.hotNews.slice(0, 3).map((item) => (
+                {signals.hotNews.length > 0 ? signals.hotNews.slice(0, 3).map((item) => (
                   <p key={item} className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 text-sm text-zinc-500">
                     {item}
                   </p>
-                ))}
+                )) : (
+                  <p className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 text-sm text-zinc-500">
+                    No live SoSoValue headline returned for this refresh.
+                  </p>
+                )}
               </div>
             </Panel>
 
@@ -720,6 +746,15 @@ function StatusPill({ children }: { children: React.ReactNode }) {
   )
 }
 
+function EmptyState({ title, body }: { title: string; body: string }) {
+  return (
+    <div className="rounded-2xl border border-zinc-800/60 bg-zinc-950/70 p-5">
+      <p className="font-heading font-semibold text-zinc-100">{title}</p>
+      <p className="mt-2 text-sm leading-6 text-zinc-500">{body}</p>
+    </div>
+  )
+}
+
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between gap-4 border-b border-zinc-800/60 pb-3 last:border-b-0 last:pb-0">
@@ -731,6 +766,13 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 
 function modeLabel(mode: ProtectionModeId) {
   return PROTECTION_MODES.find((item) => item.id === mode)?.shortName ?? "Balanced"
+}
+
+function getSourceLabel(status: MarketSignals["sources"]["sosovalue"]) {
+  if (status === "live") return "SoSoValue live"
+  if (status === "unconfigured") return "SoSoValue key needed"
+  if (status === "error") return "SoSoValue unavailable"
+  return "SoSoValue unavailable"
 }
 
 function modeToContractId(mode: ProtectionModeId) {

@@ -5,7 +5,7 @@ import Link from "next/link"
 const navLinks = [
   { href: "/#features", label: "Features" },
   { href: "/#signals", label: "Signals" },
-  { href: "/#roadmap", label: "Roadmap" },
+  { href: "/#flow", label: "Flow" },
 ]
 
 export function Navbar() {

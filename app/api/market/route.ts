@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server"
 import {
-  FALLBACK_ASSETS,
-  FALLBACK_SIGNALS,
+  EMPTY_MARKET_SIGNALS,
   calculateRiskSummary,
+  type DataSourceStatus,
   type MarketSignals,
   type PortfolioAsset,
 } from "@/lib/shieldx"
@@ -17,15 +17,6 @@ const SODEX_ENDPOINTS = {
 }
 
 const TARGET_SYMBOLS = ["vBTC_vUSDC", "vETH_vUSDC", "vSOL_vUSDC", "vMEMEssi_vUSDC"]
-const DEFAULT_ALLOCATIONS: Record<string, number> = {
-  BTC: 40,
-  ETH: 30,
-  SOL: 20,
-  "MEME.ssi": 10,
-  "MAG7.ssi": 10,
-  SOSO: 8,
-  ARB: 8,
-}
 
 interface SoDexTicker {
   symbol: string
@@ -73,7 +64,9 @@ export async function GET(request: Request) {
   const sosovalue = sosovalueResult.status === "fulfilled" ? sosovalueResult.value : null
 
   const assets = buildPortfolioAssets(sodexTickers, sosovalue?.snapshots)
-  const signals = buildMarketSignals(sodexTickers, assets, sosovalue, sodexResult.status === "fulfilled")
+  const sodexStatus: DataSourceStatus =
+    sodexResult.status === "rejected" ? "error" : sodexTickers.length > 0 ? "live" : "unavailable"
+  const signals = buildMarketSignals(sodexTickers, assets, sosovalue, sodexStatus)
   const risk = calculateRiskSummary(assets, signals)
 
   return NextResponse.json(
@@ -106,7 +99,7 @@ async function fetchSoSoValueIntel(): Promise<SoSoIntel> {
       status: "unconfigured",
       snapshots: {},
       etfNetFlowUsd: null,
-      hotNews: FALLBACK_SIGNALS.hotNews,
+      hotNews: [],
       message: "Set SOSOVALUE_API_KEY on the server to enable live SoSoValue intelligence.",
     }
   }
@@ -186,7 +179,7 @@ async function fetchSoSoValueIntel(): Promise<SoSoIntel> {
       status: "error",
       snapshots: {},
       etfNetFlowUsd: null,
-      hotNews: ["SoSoValue request failed. Dashboard is using live SoDEX plus fallback risk data."],
+      hotNews: [],
       message: error instanceof Error ? error.message : "Unknown SoSoValue error",
     }
   }
@@ -196,7 +189,7 @@ function buildPortfolioAssets(tickers: SoDexTicker[], snapshots: Record<string, 
   const selected = selectTickers(tickers)
 
   if (selected.length === 0) {
-    return FALLBACK_ASSETS
+    return []
   }
 
   const rawAssets = selected.map((ticker) => {
@@ -212,7 +205,7 @@ function buildPortfolioAssets(tickers: SoDexTicker[], snapshots: Record<string, 
       symbol,
       name: assetName(symbol),
       venueSymbol: ticker.symbol,
-      allocation: DEFAULT_ALLOCATIONS[symbol] ?? 8,
+      allocation: 0,
       price,
       change24h: change,
       volatility24h: Number(volatility.toFixed(2)),
@@ -222,11 +215,12 @@ function buildPortfolioAssets(tickers: SoDexTicker[], snapshots: Record<string, 
     }
   })
 
-  const totalAllocation = rawAssets.reduce((sum, asset) => sum + asset.allocation, 0)
+  const totalLiquidity = rawAssets.reduce((sum, asset) => sum + asset.liquidityUsd, 0)
+  const equalWeight = rawAssets.length > 0 ? Math.round(100 / rawAssets.length) : 0
 
   return rawAssets.map((asset) => ({
     ...asset,
-    allocation: Math.round((asset.allocation / totalAllocation) * 100),
+    allocation: totalLiquidity > 0 ? Math.round((asset.liquidityUsd / totalLiquidity) * 100) : equalWeight,
   }))
 }
 
@@ -234,8 +228,19 @@ function buildMarketSignals(
   tickers: SoDexTicker[],
   assets: PortfolioAsset[],
   sosovalue: Awaited<ReturnType<typeof fetchSoSoValueIntel>> | null,
-  sodexIsLive: boolean,
+  sodexStatus: DataSourceStatus,
 ): MarketSignals {
+  if (sodexStatus !== "live" || assets.length === 0) {
+    return {
+      ...EMPTY_MARKET_SIGNALS,
+      sources: {
+        sodex: sodexStatus,
+        sosovalue: sosovalue?.status ?? "unconfigured",
+      },
+      message: sodexStatus === "error" ? "SoDEX market data request failed." : "No live SoDEX market data was returned.",
+    }
+  }
+
   const selectedLiquidity = assets.reduce((sum, asset) => sum + asset.liquidityUsd, 0)
   const selectedVolatility =
     assets.length > 0 ? assets.reduce((sum, asset) => sum + Math.abs(asset.change24h) + asset.volatility24h, 0) / assets.length : 0
@@ -250,7 +255,7 @@ function buildMarketSignals(
   const condition =
     averageChange < -2 || topMarketVolatility > 6 ? "Volatile" : averageChange > 1 && topMarketVolatility < 4 ? "Constructive" : "Mixed"
 
-  const hotNews = sosovalue?.hotNews?.length ? sosovalue.hotNews : FALLBACK_SIGNALS.hotNews
+  const hotNews = sosovalue?.hotNews?.length ? sosovalue.hotNews : []
   const riskWords = /(outflow|sell|crash|liquidat|hack|risk|fall|drop|bear|fear)/i
   const positiveWords = /(inflow|rally|growth|approve|accumulat|record|bull)/i
   const riskMatches = hotNews.filter((title) => riskWords.test(title)).length
@@ -265,7 +270,7 @@ function buildMarketSignals(
     sentiment,
     hotNews,
     sources: {
-      sodex: sodexIsLive ? "live" : "fallback",
+      sodex: sodexStatus,
       sosovalue: sosovalue?.status ?? "unconfigured",
     },
     message: sosovalue?.message,
@@ -351,7 +356,7 @@ function assetSector(symbol: string) {
 
 function normalizeChange(value: number) {
   const numeric = Number(value) || 0
-  return Math.abs(numeric) <= 1 ? numeric * 100 : numeric
+  return numeric
 }
 
 function toNumber(value: unknown) {

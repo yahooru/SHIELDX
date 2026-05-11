@@ -53,7 +53,7 @@ const testimonials = [
     role: "BTC holder",
   },
   {
-    text: "For DAO treasuries, the protection history and future automation roadmap are exactly the direction we need.",
+    text: "For DAO treasuries, the protection history and automation direction are exactly what we need.",
     image: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&h=150&fit=crop&crop=face",
     name: "Rachel Kim",
     role: "DAO contributor",

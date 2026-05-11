@@ -1,6 +1,6 @@
 export type ProtectionModeId = "light" | "balanced" | "maximum"
-export type RiskLevel = "Low" | "Medium" | "High"
-export type DataSourceStatus = "live" | "fallback" | "unconfigured" | "error"
+export type RiskLevel = "Low" | "Medium" | "High" | "Unavailable"
+export type DataSourceStatus = "live" | "unconfigured" | "unavailable" | "error"
 
 export interface PortfolioAsset {
   symbol: string
@@ -106,68 +106,18 @@ export const PROTECTION_MODES: ProtectionMode[] = [
   },
 ]
 
-export const FALLBACK_ASSETS: PortfolioAsset[] = [
-  {
-    symbol: "BTC",
-    name: "Bitcoin",
-    venueSymbol: "vBTC_vUSDC",
-    allocation: 40,
-    price: 79997,
-    change24h: 0.22,
-    volatility24h: 2.8,
-    liquidityUsd: 1_850_000,
-    sector: "Store of value",
-    source: "Fallback model",
-  },
-  {
-    symbol: "ETH",
-    name: "Ethereum",
-    venueSymbol: "vETH_vUSDC",
-    allocation: 30,
-    price: 2290.4,
-    change24h: 0.08,
-    volatility24h: 3.4,
-    liquidityUsd: 1_220_000,
-    sector: "Smart contracts",
-    source: "Fallback model",
-  },
-  {
-    symbol: "SOL",
-    name: "Solana",
-    venueSymbol: "vSOL_vUSDC",
-    allocation: 20,
-    price: 89.5,
-    change24h: 1.47,
-    volatility24h: 5.6,
-    liquidityUsd: 720_000,
-    sector: "High beta L1",
-    source: "Fallback model",
-  },
-  {
-    symbol: "MEME.ssi",
-    name: "Meme Index",
-    venueSymbol: "vMEMEssi_vUSDC",
-    allocation: 10,
-    price: 0.2213,
-    change24h: -1.07,
-    volatility24h: 8.9,
-    liquidityUsd: 65_000,
-    sector: "Speculative index",
-    source: "Fallback model",
-  },
-]
-
-export const FALLBACK_SIGNALS: MarketSignals = {
+export const EMPTY_MARKET_SIGNALS: MarketSignals = {
   condition: "Mixed",
-  sodexLiquidityUsd: 3_855_000,
-  sodexVolatility: 4.2,
+  sodexLiquidityUsd: 0,
+  sodexVolatility: 0,
   etfNetFlowUsd: null,
   sentiment: "Neutral",
-  hotNews: ["SoSoValue API key not configured. Showing production-safe fallback intelligence."],
+  hotNews: [],
   sources: {
-    sodex: "fallback",
+    sodex: "unavailable",
     sosovalue: "unconfigured",
   },
+  message: "Live market data is not available yet.",
 }
 
 export function getProtectionMode(mode: ProtectionModeId) {
@@ -180,6 +130,18 @@ export function clamp(value: number, min: number, max: number) {
 
 export function calculateRiskSummary(assets: PortfolioAsset[], signals: MarketSignals, modeId: ProtectionModeId = "balanced"): RiskSummary {
   const mode = getProtectionMode(modeId)
+
+  if (assets.length === 0 || signals.sources.sodex !== "live") {
+    return {
+      score: 0,
+      healthScore: 0,
+      level: "Unavailable",
+      activeHedges: 0,
+      protectedFundsPct: 0,
+      notes: ["Live SoDEX market data is required before ShieldX can prepare a protection plan."],
+    }
+  }
+
   const weightedAssetRisk = assets.reduce((total, asset) => {
     const drawdown = Math.max(0, -asset.change24h)
     const sectorPenalty = /meme|speculative|high beta|alt/i.test(asset.sector) ? 8 : 2
@@ -235,11 +197,25 @@ export function calculateRiskSummary(assets: PortfolioAsset[], signals: MarketSi
 
 export function buildProtectionPlan(
   modeId: ProtectionModeId,
-  assets: PortfolioAsset[] = FALLBACK_ASSETS,
-  signals: MarketSignals = FALLBACK_SIGNALS,
+  assets: PortfolioAsset[] = [],
+  signals: MarketSignals = EMPTY_MARKET_SIGNALS,
 ): ProtectionPlan {
   const mode = getProtectionMode(modeId)
   const risk = calculateRiskSummary(assets, signals, modeId)
+
+  if (assets.length === 0 || signals.sources.sodex !== "live") {
+    return {
+      id: `shieldx-${mode.id}-${Date.now()}`,
+      mode: mode.id,
+      createdAt: new Date().toISOString(),
+      risk,
+      orders: [],
+      stablecoinTargetPct: 0,
+      hedgeCount: 0,
+      stopLossCount: 0,
+    }
+  }
+
   const volatileAssets = assets
     .filter((asset) => !/USDC|USD/i.test(asset.symbol))
     .sort((a, b) => b.volatility24h + Math.max(0, -b.change24h) - (a.volatility24h + Math.max(0, -a.change24h)))

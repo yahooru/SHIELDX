@@ -9,17 +9,22 @@ import { cn } from "@/lib/utils"
 interface LiquidCtaButtonProps {
   children: React.ReactNode
   className?: string
+  disabled?: boolean
   onClick?: () => void
   theme?: "light" | "dark"
 }
 
-export function LiquidCtaButton({ children, className, onClick, theme = "dark" }: LiquidCtaButtonProps) {
+export function LiquidCtaButton({ children, className, disabled = false, onClick, theme = "dark" }: LiquidCtaButtonProps) {
   const isLight = theme === "light"
 
   return (
     <button
+      disabled={disabled}
       onClick={onClick}
-      className={cn("group transition-transform duration-300 hover:scale-105 active:scale-95", className)}
+      className={cn(
+        "group transition-transform duration-300 hover:scale-105 active:scale-95 disabled:pointer-events-none disabled:opacity-50",
+        className,
+      )}
     >
       <div className={cn("rounded-full", isLight && "shadow-[0_8px_20px_rgba(0,0,0,0.25)]")}>
         <LiquidMetalBorder borderRadius={9999} borderWidth={2} theme={theme} opacity={1} speed={1.2} scale={3}>
