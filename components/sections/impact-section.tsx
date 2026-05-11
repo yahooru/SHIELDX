@@ -1,8 +1,8 @@
 const metrics = [
-  { value: "99.99%", label: "Uptime SLA", description: "Enterprise reliability" },
-  { value: "10M+", label: "API Requests/Day", description: "Proven at scale" },
-  { value: "<50ms", label: "Avg Response", description: "Blazing fast" },
-  { value: "150+", label: "Countries", description: "Global reach" },
+  { value: "1", label: "Protection Click", description: "Wallet to signed intent" },
+  { value: "3", label: "Shield Modes", description: "Light, balanced, maximum" },
+  { value: "24/7", label: "Risk Watch", description: "Markets never sleep" },
+  { value: "2", label: "Core Rails", description: "SoSoValue and SoDEX" },
 ]
 
 export function ImpactSection() {
@@ -11,10 +11,10 @@ export function ImpactSection() {
       <div className="max-w-5xl mx-auto">
         {/* Impact Section Header */}
         <div className="text-center mb-12">
-          <p className="text-sm font-medium text-zinc-500 uppercase tracking-wider mb-4">Our Impact</p>
-          <h2 className="font-display text-3xl md:text-4xl font-bold text-zinc-100 mb-4">Trusted by teams worldwide</h2>
+          <p className="text-sm font-medium text-zinc-500 uppercase tracking-wider mb-4">Protection Model</p>
+          <h2 className="font-display text-3xl md:text-4xl font-bold text-zinc-100 mb-4">Built for sudden market moves</h2>
           <p className="text-zinc-500 max-w-lg mx-auto text-balance">
-            Numbers that speak for themselves. See why thousands choose us.
+            ShieldX turns noisy market data into a clear risk score and an executable safety plan.
           </p>
         </div>
 

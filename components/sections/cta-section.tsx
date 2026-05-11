@@ -6,19 +6,19 @@ export function CtaSection() {
   return (
     <section className="px-6 py-24">
       <div className="max-w-3xl mx-auto text-center">
-        <h2 className="font-display text-4xl md:text-5xl font-bold text-zinc-100 mb-6">Ready to get started?</h2>
+        <h2 className="font-display text-4xl md:text-5xl font-bold text-zinc-100 mb-6">Ready to shield your wallet?</h2>
         <p className="text-lg text-zinc-500 mb-10 text-balance">
-          Join thousands of teams already building better products with our platform. Start your free trial today.
+          Connect your wallet, choose a protection level, sign the intent, and anchor a ValueChain proof when you are ready.
         </p>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-          <Link href="#pricing">
-            <LiquidCtaButton>Start Free Trial</LiquidCtaButton>
+          <Link href="/dashboard">
+            <LiquidCtaButton>Launch Dashboard</LiquidCtaButton>
           </Link>
           <Link
-            href="#"
+            href="#roadmap"
             className="group flex items-center gap-2 px-6 py-3 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors"
           >
-            <span>Schedule a demo</span>
+            <span>View roadmap</span>
             <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform duration-300" />
           </Link>
         </div>

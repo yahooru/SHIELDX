@@ -3,21 +3,21 @@ import { Github, Twitter, Linkedin } from "lucide-react"
 
 const footerLinks = {
   product: [
-    { label: "Features", href: "#features" },
-    { label: "Pricing", href: "#pricing" },
-    { label: "Changelog", href: "#" },
-    { label: "Documentation", href: "#" },
+    { label: "Features", href: "/#features" },
+    { label: "Dashboard", href: "/dashboard" },
+    { label: "Roadmap", href: "/#roadmap" },
+    { label: "SoDEX Docs", href: "https://sodex.com/documentation" },
   ],
   company: [
-    { label: "About", href: "#" },
-    { label: "Blog", href: "#" },
-    { label: "Careers", href: "#" },
-    { label: "Contact", href: "#" },
+    { label: "WaveHack", href: "https://app.akindo.io/wave-hacks/JBEQXgN4Zi2jA3wA" },
+    { label: "SoSoValue", href: "https://www.sosovalue.com/" },
+    { label: "SoDEX", href: "https://sodex.com/" },
+    { label: "ValueChain", href: "https://main-scan.valuechain.xyz/" },
   ],
   legal: [
-    { label: "Privacy", href: "#" },
-    { label: "Terms", href: "#" },
-    { label: "Security", href: "#" },
+    { label: "Non-custodial", href: "/dashboard" },
+    { label: "Signed intents", href: "/dashboard" },
+    { label: "Risk controls", href: "/#features" },
   ],
 }
 
@@ -29,10 +29,10 @@ export function FooterSection() {
           {/* Brand */}
           <div className="col-span-2 md:col-span-1">
             <Link href="/" className="font-display text-xl font-semibold text-zinc-100">
-              Acme
+              ShieldX
             </Link>
             <p className="mt-4 text-sm text-zinc-500 max-w-xs">
-              Build faster, ship smarter. The platform for modern teams.
+              One click, total portfolio protection for 24/7 crypto markets.
             </p>
           </div>
 
@@ -81,7 +81,7 @@ export function FooterSection() {
 
         {/* Bottom Bar */}
         <div className="pt-8 border-t border-zinc-900 flex flex-col md:flex-row items-center justify-between gap-4">
-          <p className="text-sm text-zinc-600">© {new Date().getFullYear()} Acme Inc. All rights reserved.</p>
+          <p className="text-sm text-zinc-600">© {new Date().getFullYear()} ShieldX. Built for WaveHack.</p>
           <div className="flex items-center gap-4">
             <Link href="#" className="text-zinc-500 hover:text-zinc-300 transition-colors" aria-label="GitHub">
               <Github className="w-5 h-5" />

@@ -5,14 +5,14 @@ import { Zap, BarChart3, Layers, ArrowRight, Command } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 
 const integrationLogos = [
-  { name: "Tool 1" },
-  { name: "Tool 2" },
-  { name: "Tool 3" },
-  { name: "Tool 4" },
-  { name: "Tool 5" },
-  { name: "Tool 6" },
-  { name: "Tool 7" },
-  { name: "Tool 8" },
+  { name: "SoSoValue" },
+  { name: "SoDEX" },
+  { name: "ValueChain" },
+  { name: "Wallet" },
+  { name: "ETF" },
+  { name: "News" },
+  { name: "Stops" },
+  { name: "Hedges" },
 ]
 
 export function FeaturesSection() {
@@ -29,10 +29,10 @@ export function FeaturesSection() {
         >
           <p className="text-sm font-medium text-zinc-500 uppercase tracking-wider mb-4">Features</p>
           <h2 className="font-display text-3xl md:text-4xl font-bold text-zinc-100 mb-4">
-            Everything you need to succeed
+            Everything needed to protect a crypto wallet
           </h2>
           <p className="text-zinc-500 max-w-xl mx-auto text-balance">
-            Powerful features designed to help you ship better products, faster.
+            Risk analysis, protection modes, SoDEX execution intents, and ValueChain proof in one clean flow.
           </p>
         </motion.div>
 
@@ -55,10 +55,10 @@ export function FeaturesSection() {
                   >
                     <BarChart3 className="w-5 h-5 text-zinc-400 group-hover:text-zinc-200 transition-colors" />
                   </motion.div>
-                  <p className="font-heading font-semibold text-zinc-100">Real-time Dashboard</p>
+                  <p className="font-heading font-semibold text-zinc-100">Portfolio Risk Dashboard</p>
                 </div>
                 <p className="text-zinc-500 text-sm mb-5">
-                  Track every metric that matters with customizable dashboards.
+                  Read wallet exposure, market volatility, ETF flow, and active protection coverage.
                 </p>
                 <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4 overflow-hidden">
                   <div className="flex items-center justify-between mb-4">
@@ -93,9 +93,9 @@ export function FeaturesSection() {
                   {/* Animated metrics row */}
                   <div className="grid grid-cols-3 gap-3 mb-4">
                     {[
-                      { label: "Total Users", value: "12.4K", change: "+12%" },
-                      { label: "Revenue", value: "$48.2K", change: "+8%" },
-                      { label: "Conversion", value: "3.2%", change: "+2%" },
+                      { label: "Risk Score", value: "62", change: "Medium" },
+                      { label: "Protected", value: "58%", change: "+14%" },
+                      { label: "Hedges", value: "3", change: "Ready" },
                     ].map((metric, i) => (
                       <motion.div
                         key={metric.label}
@@ -164,9 +164,9 @@ export function FeaturesSection() {
                   >
                     <Zap className="w-5 h-5 text-zinc-400 group-hover:text-zinc-200 transition-colors" />
                   </motion.div>
-                  <p className="font-heading font-semibold text-zinc-100">Blazing Fast</p>
+                  <p className="font-heading font-semibold text-zinc-100">Crash Response</p>
                 </div>
-                <p className="text-zinc-500 text-sm mb-5">Optimized for speed at any scale.</p>
+                <p className="text-zinc-500 text-sm mb-5">Prepared stops and hedges can be signed before panic hits.</p>
                 <div className="mt-auto">
                   <div className="flex items-baseline gap-2 mb-3">
                     <motion.span
@@ -175,9 +175,9 @@ export function FeaturesSection() {
                       whileInView={{ opacity: 1 }}
                       viewport={{ once: true }}
                     >
-                      99.9%
+                      24/7
                     </motion.span>
-                    <span className="text-zinc-500 text-sm">uptime</span>
+                    <span className="text-zinc-500 text-sm">market watch</span>
                   </div>
                   <div className="h-2 bg-zinc-800 rounded-full overflow-hidden">
                     <motion.div
@@ -210,11 +210,11 @@ export function FeaturesSection() {
                   >
                     <Command className="w-5 h-5 text-zinc-400 group-hover:text-zinc-200 transition-colors" />
                   </motion.div>
-                  <p className="font-heading font-semibold text-zinc-100">Keyboard First</p>
+                  <p className="font-heading font-semibold text-zinc-100">One Click</p>
                 </div>
-                <p className="text-zinc-500 text-sm mb-5">Every action is just a keystroke away.</p>
+                <p className="text-zinc-500 text-sm mb-5">The main workflow stays simple: connect, choose mode, protect.</p>
                 <div className="flex justify-center gap-2 mt-auto">
-                  {["⌘", "K"].map((key, i) => (
+                  {["1", "X"].map((key, i) => (
                     <motion.div
                       key={key}
                       className="flex items-center justify-center w-12 h-12 rounded-xl bg-zinc-800/80 border border-zinc-700/50 shadow-lg"
@@ -254,9 +254,9 @@ export function FeaturesSection() {
                   >
                     <Layers className="w-5 h-5 text-zinc-400 group-hover:text-zinc-200 transition-colors" />
                   </motion.div>
-                  <p className="font-heading font-semibold text-zinc-100">100+ Integrations</p>
+                  <p className="font-heading font-semibold text-zinc-100">Research to Execution Stack</p>
                 </div>
-                <p className="text-zinc-500 text-sm mb-5">Connect with tools you already use daily.</p>
+                <p className="text-zinc-500 text-sm mb-5">SoSoValue powers the signal layer while SoDEX prepares the trade layer.</p>
                 <div className="grid grid-cols-8 gap-2 mt-auto">
                   {integrationLogos.map((logo, i) => (
                     <motion.div
@@ -268,7 +268,7 @@ export function FeaturesSection() {
                       whileHover={{ scale: 1.15, y: -2 }}
                       className="aspect-square rounded-lg border border-zinc-800 bg-zinc-800/50 flex items-center justify-center cursor-pointer"
                     >
-                      <div className="w-5 h-5 rounded bg-zinc-700" />
+                      <div className="w-5 h-5 rounded bg-zinc-700" title={logo.name} />
                     </motion.div>
                   ))}
                 </div>
@@ -276,7 +276,7 @@ export function FeaturesSection() {
                   whileHover={{ x: 6 }}
                   className="mt-4 flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-300 transition-colors"
                 >
-                  View all integrations <ArrowRight className="w-4 h-4" />
+                  Open dashboard <ArrowRight className="w-4 h-4" />
                 </motion.button>
               </CardContent>
             </Card>

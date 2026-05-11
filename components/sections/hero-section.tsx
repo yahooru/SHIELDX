@@ -15,33 +15,33 @@ export function HeroSection() {
         {/* Badge - customize your announcement */}
         <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-zinc-900/80 border border-zinc-800 mb-8">
           <Sparkles className="w-4 h-4 text-zinc-400" />
-          <span className="text-sm text-zinc-400">Introducing v2.0 — Now with AI</span>
+          <span className="text-sm text-zinc-400">SoSoValue intelligence + SoDEX execution</span>
         </div>
 
         {/* Headline - customize your value proposition */}
         <h1 className="font-display text-5xl md:text-7xl font-bold tracking-tight mb-6">
-          <span className="text-zinc-100 block">Build faster.</span>
+          <span className="text-zinc-100 block">One click.</span>
           <span className="bg-gradient-to-r from-zinc-500 via-zinc-300 to-zinc-500 bg-clip-text text-transparent">
-            Ship smarter.
+            Total protection.
           </span>
         </h1>
 
         {/* Subheadline - describe your product */}
         <p className="text-lg md:text-xl text-zinc-500 max-w-2xl mx-auto mb-10 leading-relaxed text-balance">
-          The all-in-one platform that helps teams build, deploy, and scale their products 10x faster. No complexity,
-          just results.
+          ShieldX watches market risk, scores wallet exposure, and prepares hedge, stop-loss, and stablecoin safety
+          actions before volatility can erase your gains.
         </p>
 
         {/* CTAs */}
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-          <Link href="#pricing">
-            <LiquidCtaButton>Start Free Trial</LiquidCtaButton>
+          <Link href="/dashboard">
+            <LiquidCtaButton>Protect My Portfolio</LiquidCtaButton>
           </Link>
           <Link
             href="#features"
             className="group flex items-center gap-2 px-6 py-3 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors"
           >
-            <span>See how it works</span>
+            <span>See how protection works</span>
             <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform duration-300" />
           </Link>
         </div>
@@ -98,7 +98,7 @@ export function HeroSection() {
                 <span className="text-zinc-400 font-medium ml-1 text-sm">5.0</span>
               </div>
               <p className="text-sm text-zinc-500">
-                Trusted by <span className="text-zinc-300 font-medium">10,000+</span> developers
+                Built for <span className="text-zinc-300 font-medium">24/7</span> crypto risk
               </p>
             </div>
           </div>

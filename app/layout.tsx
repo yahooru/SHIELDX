@@ -11,10 +11,10 @@ const manrope = Manrope({
 })
 
 export const metadata: Metadata = {
-  title: "Liquid Metal Buttons | Premium UI Components",
+  title: "ShieldX | One Click Portfolio Protection",
   description:
-    "A collection of premium button components featuring animated liquid metal borders powered by Paper Shaders.",
-  generator: "v0.app",
+    "Automated crypto portfolio protection powered by SoSoValue market intelligence, SoDEX execution, and ValueChain wallet proofs.",
+  generator: "ShieldX",
   icons: {
     icon: [
       {
