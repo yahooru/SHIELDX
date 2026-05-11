@@ -96,6 +96,10 @@ Compile check:
 pnpm compile:contracts
 ```
 
+<img width="1258" height="670" alt="Screenshot 2026-05-12 020306" src="https://github.com/user-attachments/assets/19da0249-e634-44e6-a8a6-32393c57d1b7" />
+
+
+
 ## Routes
 
 - `/` - ShieldX product site.
