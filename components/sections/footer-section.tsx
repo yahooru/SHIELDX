@@ -1,5 +1,4 @@
 import Link from "next/link"
-import { Github, Twitter, Linkedin } from "lucide-react"
 
 const footerLinks = {
   product: [
@@ -20,6 +19,12 @@ const footerLinks = {
     { label: "Risk controls", href: "/#features" },
   ],
 }
+
+const bottomLinks = [
+  { label: "Dashboard", href: "/dashboard" },
+  { label: "SoDEX API", href: "https://sodex.com/documentation" },
+  { label: "SoSoValue API", href: "https://sosovalue-1.gitbook.io/sosovalue-api-doc" },
+]
 
 export function FooterSection() {
   return (
@@ -82,16 +87,12 @@ export function FooterSection() {
         {/* Bottom Bar */}
         <div className="pt-8 border-t border-zinc-900 flex flex-col md:flex-row items-center justify-between gap-4">
           <p className="text-sm text-zinc-600">© {new Date().getFullYear()} ShieldX. Built for WaveHack.</p>
-          <div className="flex items-center gap-4">
-            <Link href="#" className="text-zinc-500 hover:text-zinc-300 transition-colors" aria-label="GitHub">
-              <Github className="w-5 h-5" />
-            </Link>
-            <Link href="#" className="text-zinc-500 hover:text-zinc-300 transition-colors" aria-label="Twitter">
-              <Twitter className="w-5 h-5" />
-            </Link>
-            <Link href="#" className="text-zinc-500 hover:text-zinc-300 transition-colors" aria-label="LinkedIn">
-              <Linkedin className="w-5 h-5" />
-            </Link>
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            {bottomLinks.map((link) => (
+              <Link key={link.label} href={link.href} className="text-sm text-zinc-500 hover:text-zinc-300 transition-colors">
+                {link.label}
+              </Link>
+            ))}
           </div>
         </div>
       </div>

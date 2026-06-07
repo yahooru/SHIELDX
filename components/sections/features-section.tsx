@@ -3,6 +3,7 @@
 import { motion } from "framer-motion"
 import { Zap, BarChart3, Layers, ArrowRight, Command } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
+import Link from "next/link"
 
 const integrationLogos = [
   { name: "SoSoValue" },
@@ -76,7 +77,7 @@ export function FeaturesSection() {
                         transition={{ delay: 0.5 }}
                       >
                         <div className="w-2 h-2 rounded-full bg-zinc-400" />
-                        <span className="text-xs text-zinc-500">Users</span>
+                        <span className="text-xs text-zinc-500">Risk</span>
                       </motion.div>
                       <motion.div
                         className="flex items-center gap-1.5"
@@ -86,7 +87,7 @@ export function FeaturesSection() {
                         transition={{ delay: 0.6 }}
                       >
                         <div className="w-2 h-2 rounded-full bg-zinc-600" />
-                        <span className="text-xs text-zinc-500">Revenue</span>
+                        <span className="text-xs text-zinc-500">Coverage</span>
                       </motion.div>
                     </div>
                   </div>
@@ -272,12 +273,12 @@ export function FeaturesSection() {
                     </motion.div>
                   ))}
                 </div>
-                <motion.button
-                  whileHover={{ x: 6 }}
-                  className="mt-4 flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-300 transition-colors"
+                <Link
+                  href="/dashboard"
+                  className="mt-4 flex items-center gap-1.5 text-sm text-zinc-500 transition-colors hover:translate-x-1 hover:text-zinc-300"
                 >
                   Open dashboard <ArrowRight className="w-4 h-4" />
-                </motion.button>
+                </Link>
               </CardContent>
             </Card>
           </motion.div>

@@ -1,60 +1,79 @@
 # ShieldX
 
-**One Click. Total Portfolio Protection.**
+**One click portfolio protection for SoSoValue + SoDEX WaveHack.**
 
-ShieldX is a non-custodial crypto portfolio protection app built for the SoSoValue + SoDEX WaveHack stack. The app turns live market intelligence into a clear protection workflow: connect a wallet, inspect risk, choose a protection mode, sign the ShieldX intent, and anchor proof on ValueChain.
+ShieldX is a non-custodial crypto protection dashboard that combines live SoSoValue intelligence, SoDEX market/account data, and ValueChain proof anchoring. The core flow is simple: refresh live sources, connect a wallet, review the risk model, choose a protection mode, sign an EIP-712 intent, and anchor a proof on ValueChain.
 
-ShieldX only shows live market data. If SoDEX or SoSoValue is unavailable, the dashboard shows an honest unavailable state and waits for a real refresh.
+The app does not fake market data. If a required upstream source is unavailable, the dashboard shows the source state and blocks activation until live SoDEX spot data and SoSoValue intelligence are available.
 
-## What The App Does
+## What It Does
 
-- Reads live SoDEX market data for tradable `v*_vUSDC` markets.
-- Reads SoDEX account state and open orders for the connected wallet.
-- Uses SoSoValue market intelligence for token snapshots, BTC ETF flow, and hot news.
-- Calculates a readable risk score, health score, market condition, live risk weights, and protected-funds estimate.
-- Lets the user choose Light, Balanced, or Maximum protection.
-- Prepares stop-loss, hedge, and stablecoin safety actions as reviewable SoDEX/ValueChain intents.
-- Signs an EIP-712 protection intent through the connected wallet.
-- Anchors a protection proof on ValueChain through a registry contract when configured.
-- Uses a proof-layer backup only: if no registry address is configured, the app anchors the plan hash through a zero-value self-transaction while still requiring live market data for the protection model.
+- Reads live SoDEX spot markets for tradable `v*_vUSDC` pairs.
+- Reads live SoDEX perps markets for hedge availability, funding, and open interest.
+- Reads connected-wallet SoDEX spot/perps account state, open orders, and perps positions.
+- Uses SoSoValue token snapshots for BTC, ETH, and SOL.
+- Uses SoSoValue ETF flow, hot news, and SSI Index snapshots/constituents.
+- Reweights the protection model by connected-wallet spot balances when SoDEX returns wallet exposure.
+- Falls back to a live market preview before wallet exposure is available.
+- Calculates a transparent risk score, health score, confidence level, source health, weighted risk contributions, and stress scenarios.
+- Prepares reviewable stop, hedge, and stable-rotation intents.
+- Signs an EIP-712 protection intent with the connected wallet.
+- Anchors proof through `ShieldXProtectionRegistry` when deployed, or through a zero-value proof transaction while registry addresses are blank.
 
-## How It Works
+## Product Flow
 
-1. **Connect Wallet**
-   The user connects an EVM wallet. ShieldX supports ValueChain mainnet and testnet switching from the dashboard.
+1. **Load live intelligence**
+   `/api/market` gathers SoDEX spot/perps and SoSoValue intelligence server-side.
 
-2. **Load Live Intelligence**
-   The server proxies SoSoValue requests so the API key never reaches the browser. The dashboard combines SoSoValue intelligence with live SoDEX market/account data.
+2. **Connect wallet**
+   The dashboard reads wallet address and chain ID from the injected EVM provider.
 
-3. **Score Risk**
-   ShieldX evaluates live volatility, downside movement, liquidity, ETF flow, sentiment, and sector exposure to produce a portfolio protection score.
+3. **Read wallet exposure**
+   `/api/sodex/account` proxies SoDEX spot/perps account state. When spot balances are returned, ShieldX uses wallet value instead of market liquidity for allocations.
 
-4. **Choose Protection**
-   The user selects Light, Balanced, or Maximum protection. The mode controls stop distance, hedge intensity, and stablecoin rotation target.
+4. **Choose protection mode**
+   Light, Balanced, and Maximum modes adjust stop distance, hedge intensity, and stablecoin rotation.
 
-5. **Sign Protection Intent**
-   The user signs the protection plan. This proves the wallet approved the plan without giving ShieldX custody.
+5. **Sign intent**
+   The wallet signs EIP-712 typed data for the selected plan hash, mode, risk score, and timestamp.
 
-6. **Anchor On-Chain Proof**
-   If a registry address is set in `.env.local`, ShieldX calls `recordProtection(bytes32,uint8,uint256,bytes)` on `ShieldXProtectionRegistry`. If not, it creates a zero-value ValueChain transaction containing the plan hash.
+6. **Anchor proof**
+   If a registry address is configured, the app calls `recordProtection(bytes32,uint8,uint256,uint256,bytes)`. Otherwise it anchors the plan hash with a zero-value self-transaction.
 
-## Current Product
+## Live Integrations
 
- 
-- Separate `/dashboard` app experience.
-- Live SoDEX market integration:
-  - `GET /markets/tickers`
-  - `GET /accounts/{userAddress}/state`
-  - `GET /accounts/{userAddress}/orders`
-- SoSoValue server-side intelligence integration:
-  - `GET /currencies`
-  - `GET /currencies/{currency_id}/market-snapshot`
-  - `GET /etfs/IBIT/market-snapshot`
-  - `GET /news/hot`
-- ValueChain network support:
-  - Mainnet chain ID: `286623`
-  - Testnet chain ID: `138565`
-- Contract source and compile check for `ShieldXProtectionRegistry`.
+SoDEX:
+
+- `GET /markets/tickers`
+- `GET /markets/tickers?symbol=...`
+- `GET /accounts/{userAddress}/state`
+- `GET /accounts/{userAddress}/orders`
+- `GET /accounts/{userAddress}/positions`
+
+SoSoValue:
+
+- `GET /currencies`
+- `GET /currencies/{currency_id}/market-snapshot`
+- `GET /etfs/IBIT/market-snapshot`
+- `GET /news/hot`
+- `GET /indices`
+- `GET /indices/{index_ticker}/market-snapshot`
+- `GET /indices/{index_ticker}/constituents`
+
+ValueChain:
+
+- Mainnet chain ID: `286623`
+- Testnet chain ID: `138565`
+- Registry proof support through `contracts/ShieldXProtectionRegistry.sol`
+
+## Security And Reliability
+
+- `SOSOVALUE_API_KEY` and `OPENAI_API_KEY` are server-only and must never use the `NEXT_PUBLIC_` prefix.
+- API routes validate upstream provider envelopes and reject non-zero provider `code` responses.
+- API routes include lightweight per-IP rate limiting to protect the SoSoValue and SoDEX upstreams.
+- Next.js disables the powered-by header and adds basic production security headers.
+- The registry verifies EIP-712 signatures, validates mode/risk/timestamp, blocks duplicate plan hashes, and rejects malformed signatures.
+- Local proof history is stored in browser `localStorage`; durable user-approved storage is still roadmap work.
 
 ## Environment
 
@@ -62,46 +81,24 @@ Create `.env.local` from `.env.example`:
 
 ```bash
 SOSOVALUE_API_KEY=your_sosovalue_api_key_here
+OPENAI_API_KEY=
+SOSOVALUE_API_BASE_URL=https://openapi.sosovalue.com/openapi/v1
+
+SODEX_MAINNET_SPOT_URL=https://mainnet-gw.sodex.dev/api/v1/spot
+SODEX_MAINNET_PERPS_URL=https://mainnet-gw.sodex.dev/api/v1/perps
+SODEX_TESTNET_SPOT_URL=https://testnet-gw.sodex.dev/api/v1/spot
+SODEX_TESTNET_PERPS_URL=https://testnet-gw.sodex.dev/api/v1/perps
+
+NEXT_PUBLIC_VALUECHAIN_MAINNET_RPC_URL=https://mainnet.valuechain.xyz
+NEXT_PUBLIC_VALUECHAIN_MAINNET_EXPLORER_URL=https://main-scan.valuechain.xyz
+NEXT_PUBLIC_VALUECHAIN_TESTNET_RPC_URL=https://testnet-v1.valuechain.xyz
+NEXT_PUBLIC_VALUECHAIN_TESTNET_EXPLORER_URL=https://testnet.sodex.com/explorer
+
 NEXT_PUBLIC_SHIELDX_REGISTRY_MAINNET=
 NEXT_PUBLIC_SHIELDX_REGISTRY_TESTNET=
 ```
 
-Notes:
-
-- `SOSOVALUE_API_KEY` is server-only and used by `/api/market`.
-- `NEXT_PUBLIC_SHIELDX_REGISTRY_MAINNET` is the deployed ValueChain mainnet registry address.
-- `NEXT_PUBLIC_SHIELDX_REGISTRY_TESTNET` is the deployed ValueChain testnet registry address.
-- Leave registry values blank until the contract is deployed; the dashboard will use the zero-value transaction proof path.
-
-## Contract
-
-Contract source:
-
-```text
-contracts/ShieldXProtectionRegistry.sol
-```
-
-The registry stores:
-
-- user wallet
-- protection plan hash
-- protection mode
-- risk score
-- wallet signature
-- timestamp
-
-Compile check:
-
-```bash
-pnpm compile:contracts
-```
-
-## Routes
-
-- `/` - ShieldX product site.
-- `/dashboard` - live protection dashboard.
-- `/api/market` - SoSoValue + SoDEX market intelligence proxy.
-- `/api/sodex/account` - SoDEX account state and open-order proxy.
+Registry addresses can stay blank until the contract is deployed. When blank, the dashboard uses the self-transaction proof fallback.
 
 ## Local Setup
 
@@ -116,9 +113,11 @@ Open:
 http://localhost:3000
 ```
 
+If `pnpm` is not on PATH, the local binaries in `node_modules/.bin` can still run the checks.
+
 ## Verification
 
-Run the full check before shipping:
+Run before shipping:
 
 ```bash
 pnpm lint
@@ -127,4 +126,57 @@ pnpm compile:contracts
 pnpm build
 ```
 
-Then open `/dashboard`, refresh live markets, connect a wallet, switch to ValueChain, sign the protection intent, and anchor the proof.
+Manual smoke test:
+
+- Open `/dashboard`.
+- Confirm Source Health shows SoDEX spot, SoDEX perps, SoSoValue, and SoSoValue Indexes as live.
+- Connect an EVM wallet.
+- Switch to ValueChain mainnet or testnet.
+- Confirm wallet/account status loads.
+- Sign a protection intent.
+- Anchor proof and open the explorer link.
+
+## Vercel Deployment
+
+The project is linked to Vercel as `shieldx`.
+
+Required Vercel environment variables:
+
+- `SOSOVALUE_API_KEY`
+- `OPENAI_API_KEY`
+- `SOSOVALUE_API_BASE_URL`
+- `SODEX_MAINNET_SPOT_URL`
+- `SODEX_MAINNET_PERPS_URL`
+- `SODEX_TESTNET_SPOT_URL`
+- `SODEX_TESTNET_PERPS_URL`
+- `NEXT_PUBLIC_VALUECHAIN_MAINNET_RPC_URL`
+- `NEXT_PUBLIC_VALUECHAIN_MAINNET_EXPLORER_URL`
+- `NEXT_PUBLIC_VALUECHAIN_TESTNET_RPC_URL`
+- `NEXT_PUBLIC_VALUECHAIN_TESTNET_EXPLORER_URL`
+- `NEXT_PUBLIC_SHIELDX_REGISTRY_MAINNET`
+- `NEXT_PUBLIC_SHIELDX_REGISTRY_TESTNET`
+
+Deploy:
+
+```bash
+npx vercel --prod
+```
+
+## Recent Improvements
+
+- Added wallet-balance weighting for connected-wallet SoDEX spot exposure.
+- Added SoDEX perps signals and hedge coverage.
+- Added SoSoValue SSI Index snapshots and constituents.
+- Added API envelope validation for SoSoValue and SoDEX responses.
+- Added API rate limiting.
+- Hardened the registry with EIP-712 verification and duplicate-plan protection.
+- Added production security headers.
+- Updated Vercel production/development environment variables with the current credentials.
+
+## Roadmap
+
+- Deploy the registry contract and set `NEXT_PUBLIC_SHIELDX_REGISTRY_*` addresses.
+- Add authenticated SoDEX order placement when the final trading credential/signing flow is ready.
+- Move proof history from `localStorage` to durable user-approved storage.
+- Add unit tests for API parsers, wallet exposure mapping, risk scoring, and registry signature verification.
+- Add an optional alerts/monitoring layer for source downtime and high-risk state changes.

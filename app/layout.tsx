@@ -10,11 +10,18 @@ const manrope = Manrope({
   variable: "--font-manrope",
 })
 
+const isVercelDeployment = process.env.VERCEL === "1"
+
 export const metadata: Metadata = {
   title: "ShieldX | One Click Portfolio Protection",
   description:
     "Automated crypto portfolio protection powered by SoSoValue market intelligence, SoDEX execution, and ValueChain wallet proofs.",
   generator: "ShieldX",
+  icons: {
+    icon: "/favicon.svg",
+    shortcut: "/favicon.svg",
+    apple: "/favicon.svg",
+  },
 }
 
 export default function RootLayout({
@@ -32,7 +39,7 @@ export default function RootLayout({
       </head>
       <body className={`${manrope.variable} font-sans antialiased bg-zinc-950 text-zinc-100`}>
         <LenisProvider>{children}</LenisProvider>
-        <Analytics />
+        {isVercelDeployment ? <Analytics /> : null}
       </body>
     </html>
   )

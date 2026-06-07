@@ -10,26 +10,29 @@ const navLinks = [
 
 export function Navbar() {
   return (
-    <header className="fixed top-0 left-0 right-0 z-40 p-4">
-      <nav className="max-w-5xl mx-auto flex items-center justify-between h-12 px-6 rounded-full bg-zinc-900/70 border border-zinc-800/50 backdrop-blur-md">
-        <Link href="/" className="font-display text-lg font-semibold text-zinc-100">
+    <header className="fixed left-0 right-0 top-0 z-40 px-3 py-3 sm:px-4">
+      <nav className="mx-auto flex h-12 w-full max-w-5xl items-center justify-between gap-3 rounded-xl border border-zinc-800/50 bg-zinc-900/80 px-3 backdrop-blur-md sm:px-5">
+        <Link href="/" className="font-display shrink-0 text-lg font-semibold text-zinc-100">
           ShieldX
         </Link>
-        <div className="flex items-center gap-1">
+        <div className="hidden items-center gap-1 md:flex">
           {navLinks.map((link) => (
             <Link
               key={link.href}
               href={link.href}
-              className="px-4 py-1.5 text-sm rounded-full transition-colors text-zinc-400 hover:text-zinc-100"
+              className="rounded-lg px-4 py-1.5 text-sm text-zinc-400 transition-colors hover:text-zinc-100"
             >
               {link.label}
             </Link>
           ))}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
           <Link
             href="/dashboard"
-            className="ml-2 px-4 py-1.5 text-sm rounded-full bg-zinc-100 text-zinc-900 font-medium hover:bg-zinc-200 transition-colors"
+            className="rounded-lg bg-zinc-100 px-3 py-1.5 text-sm font-medium text-zinc-900 transition-colors hover:bg-zinc-200 sm:px-4"
           >
-            Launch App
+            <span className="hidden sm:inline">Launch App</span>
+            <span className="sm:hidden">App</span>
           </Link>
         </div>
       </nav>
