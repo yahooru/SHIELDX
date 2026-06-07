@@ -2,11 +2,19 @@
 
 **One click portfolio protection for SoSoValue + SoDEX WaveHack.**
 
-ShieldX is a non-custodial crypto protection dashboard that combines live SoSoValue intelligence, SoDEX market/account data, and ValueChain proof anchoring. The core flow is simple: refresh live sources, connect a wallet, review the risk model, choose a protection mode, sign an EIP-712 intent, and anchor a proof on ValueChain.
+ShieldX is a non-custodial crypto protection dashboard built for WaveHack Wave 2. It combines live SoSoValue intelligence, SoDEX market/account data, and ValueChain proof anchoring into one protection workflow: refresh live sources, connect a wallet, review the risk model, choose a protection mode, sign an EIP-712 intent, and anchor a proof on-chain.
 
-The app does not fake market data. If a required upstream source is unavailable, the dashboard shows the source state and blocks activation until live SoDEX spot data and SoSoValue intelligence are available.
+Production: https://shieldx-liart.vercel.app
 
-## What It Does
+The app does not fake market data. If a required upstream source is unavailable, the dashboard shows that source state and blocks activation until live SoDEX spot data and SoSoValue intelligence are available.
+
+## Current Wave
+
+ShieldX is currently in **Wave 2**.
+
+Wave 2 focused on moving the project from a visual prototype into a verifiable integration demo with live data, transparent risk scoring, wallet proofs, deployment, and better documentation.
+
+## What The App Does
 
 - Reads live SoDEX spot markets for tradable `v*_vUSDC` pairs.
 - Reads live SoDEX perps markets for hedge availability, funding, and open interest.
@@ -16,7 +24,7 @@ The app does not fake market data. If a required upstream source is unavailable,
 - Reweights the protection model by connected-wallet spot balances when SoDEX returns wallet exposure.
 - Falls back to a live market preview before wallet exposure is available.
 - Calculates a transparent risk score, health score, confidence level, source health, weighted risk contributions, and stress scenarios.
-- Prepares reviewable stop, hedge, and stable-rotation intents.
+- Prepares reviewable stop-loss, hedge, and stable-rotation intents.
 - Signs an EIP-712 protection intent with the connected wallet.
 - Anchors proof through `ShieldXProtectionRegistry` when deployed, or through a zero-value proof transaction while registry addresses are blank.
 
@@ -66,6 +74,28 @@ ValueChain:
 - Testnet chain ID: `138565`
 - Registry proof support through `contracts/ShieldXProtectionRegistry.sol`
 
+## Wave 2 Work Completed
+
+- Built the separate `/dashboard` app experience.
+- Added SoDEX spot market reads for live portfolio-facing assets.
+- Added SoDEX perps market reads for hedge coverage, funding, and open interest.
+- Added SoDEX account proxy reads for spot state/orders plus perps state/orders/positions.
+- Added SoSoValue server-side API integration so the API key never reaches the browser.
+- Added SoSoValue SSI Index support for `ssiMAG7` and `ssiMeme`, including snapshots and constituents.
+- Added source health states for SoDEX spot, SoDEX perps, SoSoValue, and SoSoValue Indexes.
+- Added wallet-balance weighting when SoDEX returns connected-wallet spot balances.
+- Added the `Protect`, `Signals`, `Validation`, and `Records` dashboard views.
+- Added transparent risk weight breakdowns for movement, liquidity, sector, SSI stress, ETF flow, sentiment, hedge coverage, volatility, and market condition.
+- Added stress scenarios with estimated unprotected vs protected drawdown.
+- Added local protection records for signed intents and anchored proof transactions.
+- Added API envelope validation for SoSoValue and SoDEX responses.
+- Added lightweight API rate limiting for upstream protection.
+- Hardened the registry contract with EIP-712 signature verification, mode/risk/timestamp checks, duplicate-plan protection, and malformed-signature rejection.
+- Added production security headers and disabled the Next.js powered-by header.
+- Updated local and Vercel production/development environment variables with current credentials.
+- Deployed the app to Vercel production.
+- Rewrote the README with complete setup, verification, deployment, and roadmap details.
+
 ## Security And Reliability
 
 - `SOSOVALUE_API_KEY` and `OPENAI_API_KEY` are server-only and must never use the `NEXT_PUBLIC_` prefix.
@@ -73,7 +103,7 @@ ValueChain:
 - API routes include lightweight per-IP rate limiting to protect the SoSoValue and SoDEX upstreams.
 - Next.js disables the powered-by header and adds basic production security headers.
 - The registry verifies EIP-712 signatures, validates mode/risk/timestamp, blocks duplicate plan hashes, and rejects malformed signatures.
-- Local proof history is stored in browser `localStorage`; durable user-approved storage is still roadmap work.
+- Local proof history is stored in browser `localStorage`; durable user-approved storage is Wave 3 work.
 
 ## Environment
 
@@ -136,6 +166,14 @@ Manual smoke test:
 - Sign a protection intent.
 - Anchor proof and open the explorer link.
 
+Latest production smoke test:
+
+- `/` returned `200`.
+- `/dashboard` returned `200`.
+- `/api/market?env=mainnet` returned live SoDEX, SoDEX perps, SoSoValue, and SSI sources.
+- `/api/market?env=testnet` returned live SoDEX, SoDEX perps, SoSoValue, and SSI sources.
+- `/api/sodex/account` returned spot and perps account state.
+
 ## Vercel Deployment
 
 The project is linked to Vercel as `shieldx`.
@@ -162,21 +200,17 @@ Deploy:
 npx vercel --prod
 ```
 
-## Recent Improvements
+## Wave 3 Roadmap
 
-- Added wallet-balance weighting for connected-wallet SoDEX spot exposure.
-- Added SoDEX perps signals and hedge coverage.
-- Added SoSoValue SSI Index snapshots and constituents.
-- Added API envelope validation for SoSoValue and SoDEX responses.
-- Added API rate limiting.
-- Hardened the registry with EIP-712 verification and duplicate-plan protection.
-- Added production security headers.
-- Updated Vercel production/development environment variables with the current credentials.
+Wave 3 should turn ShieldX from a signed-intent demo into a deeper protection product.
 
-## Roadmap
-
-- Deploy the registry contract and set `NEXT_PUBLIC_SHIELDX_REGISTRY_*` addresses.
-- Add authenticated SoDEX order placement when the final trading credential/signing flow is ready.
+- Deploy `ShieldXProtectionRegistry` on ValueChain mainnet and testnet, then set `NEXT_PUBLIC_SHIELDX_REGISTRY_MAINNET` and `NEXT_PUBLIC_SHIELDX_REGISTRY_TESTNET`.
+- Add authenticated SoDEX order placement once the final trading credential/signing flow is available.
+- Add a post-sign review screen that clearly separates prepared actions, signed intent, registry proof, and actual execution.
 - Move proof history from `localStorage` to durable user-approved storage.
+- Add wallet-level PnL, open-order, and perps-position risk into the score.
+- Add alerts for source downtime, high risk, hedge gaps, and large SSI drawdowns.
 - Add unit tests for API parsers, wallet exposure mapping, risk scoring, and registry signature verification.
-- Add an optional alerts/monitoring layer for source downtime and high-risk state changes.
+- Add end-to-end dashboard tests with a mocked wallet provider.
+- Add an admin/debug source-health page for judges and maintainers.
+- Add clearer mobile QA screenshots and a short demo script for judging.
