@@ -12,7 +12,7 @@ export function HeroSection() {
       <div className="relative z-10 mx-auto w-full max-w-5xl">
         <div className="mb-8 inline-flex max-w-full items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900/80 px-4 py-2">
           <ShieldCheck className="h-4 w-4 text-emerald-300" />
-          <span className="truncate text-sm text-zinc-400">SoSoValue intelligence + SoDEX intent workflow</span>
+          <span className="truncate text-sm text-zinc-400">Live signals + signed protection intents</span>
         </div>
 
         <h1 className="font-display mb-6 max-w-4xl text-4xl font-bold leading-[1.02] tracking-tight text-zinc-100 [overflow-wrap:anywhere] sm:text-5xl md:text-7xl">
@@ -20,7 +20,7 @@ export function HeroSection() {
         </h1>
 
         <p className="mb-10 max-w-2xl text-base leading-7 text-zinc-500 text-balance sm:text-lg md:text-xl">
-          Review live market risk, prepare SoDEX stop and hedge intents, sign the plan with your wallet, and anchor a
+          Review live market risk, inspect SoDEX stop and hedge intents, sign the plan with your wallet, and anchor a
           ValueChain proof without handing custody to the app.
         </p>
 
