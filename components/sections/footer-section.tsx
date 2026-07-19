@@ -37,7 +37,7 @@ export function FooterSection() {
               ShieldX
             </Link>
             <p className="mt-4 text-sm text-zinc-500 max-w-xs">
-              One click, total portfolio protection for 24/7 crypto markets.
+              Non-custodial protection intents for 24/7 crypto markets.
             </p>
           </div>
 
@@ -71,7 +71,7 @@ export function FooterSection() {
 
           {/* Legal Links */}
           <div>
-            <h4 className="font-heading text-sm font-semibold text-zinc-100 mb-4">Legal</h4>
+            <h4 className="font-heading text-sm font-semibold text-zinc-100 mb-4">Trust</h4>
             <ul className="space-y-3">
               {footerLinks.legal.map((link) => (
                 <li key={link.label}>
