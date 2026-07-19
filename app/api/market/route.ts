@@ -5,33 +5,42 @@ import {
   type DataSourceStatus,
   type IndexConstituent,
   type IndexSignal,
+  type MacroEventSignal,
   type MarketSignals,
   type PerpsSignal,
   type PortfolioAsset,
 } from "@/lib/shieldx"
 import { checkRateLimit, rateLimitKey } from "@/lib/rate-limit"
+import { parseShieldXEnvironment } from "@/lib/shieldx-env"
 
 export const dynamic = "force-dynamic"
+export const maxDuration = 30
 
-const SOSOVALUE_BASE_URL = process.env.SOSOVALUE_API_BASE_URL ?? "https://openapi.sosovalue.com/openapi/v1"
+const SOSOVALUE_BASE_URL = readUrlEnv("SOSOVALUE_API_BASE_URL", "https://openapi.sosovalue.com/openapi/v1")
+const SOSOVALUE_NEWS_LANGUAGE = normalizeNewsLanguage(process.env.SOSOVALUE_NEWS_LANGUAGE)
+const SOSOVALUE_PROVIDER_RATE_LIMIT = 16
 
 const SODEX_ENDPOINTS = {
   mainnet: {
-    spot: process.env.SODEX_MAINNET_SPOT_URL ?? "https://mainnet-gw.sodex.dev/api/v1/spot",
-    perps: process.env.SODEX_MAINNET_PERPS_URL ?? "https://mainnet-gw.sodex.dev/api/v1/perps",
+    spot: readUrlEnv("SODEX_MAINNET_SPOT_URL", "https://mainnet-gw.sodex.dev/api/v1/spot"),
+    perps: readUrlEnv("SODEX_MAINNET_PERPS_URL", "https://mainnet-gw.sodex.dev/api/v1/perps"),
   },
   testnet: {
-    spot: process.env.SODEX_TESTNET_SPOT_URL ?? "https://testnet-gw.sodex.dev/api/v1/spot",
-    perps: process.env.SODEX_TESTNET_PERPS_URL ?? "https://testnet-gw.sodex.dev/api/v1/perps",
+    spot: readUrlEnv("SODEX_TESTNET_SPOT_URL", "https://testnet-gw.sodex.dev/api/v1/spot"),
+    perps: readUrlEnv("SODEX_TESTNET_PERPS_URL", "https://testnet-gw.sodex.dev/api/v1/perps"),
   },
 }
 
-const TARGET_SPOT_SYMBOLS = ["vBTC_vUSDC", "vETH_vUSDC", "vSOL_vUSDC", "vMAG7ssi_vUSDC", "vMEMEssi_vUSDC"]
-const TARGET_PERPS_SYMBOLS = ["BTC-USD", "ETH-USD", "SOL-USD", "DOGE-USD", "1000PEPE-USD", "LINK-USD", "AAVE-USD", "XRP-USD"]
-const SOSOVALUE_INDEX_TARGETS = [
+const DEFAULT_SPOT_SYMBOLS = ["vBTC_vUSDC", "vETH_vUSDC", "vSOL_vUSDC", "vMAG7ssi_vUSDC", "vMEMEssi_vUSDC"]
+const DEFAULT_PERPS_SYMBOLS = ["BTC-USD", "ETH-USD", "SOL-USD", "DOGE-USD", "1000PEPE-USD", "LINK-USD", "AAVE-USD", "XRP-USD"]
+const DEFAULT_INDEX_TARGETS = [
   { ticker: "ssiMAG7", name: "MAG7.ssi", venueSymbol: "vMAG7ssi_vUSDC" },
   { ticker: "ssiMeme", name: "MEME.ssi", venueSymbol: "vMEMEssi_vUSDC" },
 ]
+
+const TARGET_SPOT_SYMBOLS = parseCsvEnv(process.env.SHIELDX_SPOT_SYMBOLS, DEFAULT_SPOT_SYMBOLS)
+const TARGET_PERPS_SYMBOLS = parseCsvEnv(process.env.SHIELDX_PERPS_SYMBOLS, DEFAULT_PERPS_SYMBOLS)
+const SOSOVALUE_INDEX_TARGETS = parseIndexTargetsEnv(process.env.SOSOVALUE_INDEX_TARGETS, DEFAULT_INDEX_TARGETS)
 
 interface SoDexTicker {
   symbol: string
@@ -61,11 +70,19 @@ interface SoSoSnapshot {
   low_24h?: number
 }
 
+interface SoSoMacroEvent {
+  date?: string
+  events?: unknown
+}
+
 interface SoSoIntel {
   status: "live" | "unconfigured" | "error"
   indexStatus: DataSourceStatus
+  macroStatus: DataSourceStatus
   snapshots: Record<string, SoSoSnapshot>
   indices: IndexSignal[]
+  macroEvents: MacroEventSignal[]
+  macroRiskLevel: MarketSignals["macroRiskLevel"]
   etfNetFlowUsd: number | null
   hotNews: string[]
   messages: string[]
@@ -73,9 +90,20 @@ interface SoSoIntel {
 
 let cachedSoSoIntel: { expiresAt: number; data: SoSoIntel } | null = null
 let cachedCurrencies: { expiresAt: number; data: SoSoCurrency[] } | null = null
+let pendingSoSoIntel: Promise<SoSoIntel> | null = null
+let sosovalueRetryAfterUntil = 0
+
+class ProviderRateLimitError extends Error {
+  constructor(
+    message: string,
+    readonly retryAfterMs = 60_000,
+  ) {
+    super(message)
+  }
+}
 
 export async function GET(request: Request) {
-  const rateLimit = checkRateLimit(rateLimitKey(request, "market"), 40, 60_000)
+  const rateLimit = checkRateLimit(rateLimitKey(request, "market"), 12, 60_000)
   if (rateLimit.limited) {
     return NextResponse.json(
       { error: "Too many market refreshes. Please wait a moment and retry." },
@@ -90,7 +118,11 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url)
-  const env = searchParams.get("env") === "testnet" ? "testnet" : "mainnet"
+  const env = parseShieldXEnvironment(searchParams.get("env"))
+  if (!env) {
+    return NextResponse.json({ error: "Environment must be mainnet or testnet." }, { status: 400 })
+  }
+
   const endpoints = SODEX_ENDPOINTS[env]
 
   const [spotResult, perpsResult, sosovalueResult] = await Promise.allSettled([
@@ -152,14 +184,17 @@ async function fetchTargetTickers(endpoint: string, targetSymbols: string[]) {
 }
 
 async function fetchSoSoValueIntel(): Promise<SoSoIntel> {
-  const apiKey = process.env.SOSOVALUE_API_KEY
+  const apiKey = readSecretEnv("SOSOVALUE_API_KEY")
 
   if (!apiKey) {
     return {
       status: "unconfigured",
       indexStatus: "unconfigured",
+      macroStatus: "unconfigured",
       snapshots: {},
       indices: [],
+      macroEvents: [],
+      macroRiskLevel: "Unavailable",
       etfNetFlowUsd: null,
       hotNews: [],
       messages: ["Set SOSOVALUE_API_KEY on the server to enable live SoSoValue intelligence."],
@@ -170,42 +205,41 @@ async function fetchSoSoValueIntel(): Promise<SoSoIntel> {
     return cachedSoSoIntel.data
   }
 
+  if (sosovalueRetryAfterUntil > Date.now()) {
+    const retrySeconds = Math.max(1, Math.ceil((sosovalueRetryAfterUntil - Date.now()) / 1000))
+    return {
+      status: "error",
+      indexStatus: "error",
+      macroStatus: "error",
+      snapshots: {},
+      indices: [],
+      macroEvents: [],
+      macroRiskLevel: "Unavailable",
+      etfNetFlowUsd: null,
+      hotNews: [],
+      messages: [`SoSoValue provider cooldown is active. Retry after ${retrySeconds} seconds.`],
+    }
+  }
+
+  if (pendingSoSoIntel) {
+    return pendingSoSoIntel
+  }
+
+  pendingSoSoIntel = fetchFreshSoSoValueIntel(apiKey).finally(() => {
+    pendingSoSoIntel = null
+  })
+
+  return pendingSoSoIntel
+}
+
+async function fetchFreshSoSoValueIntel(apiKey: string): Promise<SoSoIntel> {
   try {
     const headers = {
       Accept: "application/json",
       "x-soso-api-key": apiKey,
     }
 
-    const currencies = await fetchSoSoValueCurrencies(headers)
-    const selected = ["BTC", "ETH", "SOL"].flatMap((symbol) => {
-      const match = currencies.find((currency) => currency.symbol?.toUpperCase() === symbol)
-      return match ? [match] : []
-    })
-
     const messages: string[] = []
-    const snapshotEntries: Array<readonly [string, SoSoSnapshot]> = []
-    for (const currency of selected) {
-      try {
-        const payload = await fetchJson(`${SOSOVALUE_BASE_URL}/currencies/${currency.currency_id}/market-snapshot`, headers)
-        snapshotEntries.push([currency.symbol.toUpperCase(), unwrap(payload) as SoSoSnapshot])
-      } catch (error) {
-        messages.push(`SoSoValue ${currency.symbol.toUpperCase()} snapshot unavailable: ${error instanceof Error ? error.message : "request failed"}`)
-      }
-    }
-
-    let etf: { net_inflow?: number } | null = null
-    try {
-      etf = unwrap(await fetchJson(`${SOSOVALUE_BASE_URL}/etfs/IBIT/market-snapshot`, headers)) as { net_inflow?: number } | null
-    } catch (error) {
-      messages.push(`SoSoValue ETF snapshot unavailable: ${error instanceof Error ? error.message : "request failed"}`)
-    }
-
-    let news: unknown = null
-    try {
-      news = unwrap(await fetchJson(`${SOSOVALUE_BASE_URL}/news/hot?page_size=5`, headers))
-    } catch (error) {
-      messages.push(`SoSoValue hot news unavailable: ${error instanceof Error ? error.message : "request failed"}`)
-    }
 
     let indices: IndexSignal[] = []
     let indexStatus: DataSourceStatus = "unavailable"
@@ -217,15 +251,64 @@ async function fetchSoSoValueIntel(): Promise<SoSoIntel> {
       messages.push(`SoSoValue Indexes unavailable: ${error instanceof Error ? error.message : "request failed"}`)
     }
 
+    let macroEvents: MacroEventSignal[] = []
+    let macroStatus: DataSourceStatus = "unavailable"
+    try {
+      macroEvents = await fetchSoSoValueMacroEvents(headers)
+      macroStatus = "live"
+    } catch (error) {
+      macroStatus = "error"
+      messages.push(`SoSoValue Macro unavailable: ${error instanceof Error ? error.message : "request failed"}`)
+    }
+
+    let news: unknown = null
+    try {
+      const newsParams = new URLSearchParams({ page_size: "5" })
+      if (SOSOVALUE_NEWS_LANGUAGE) newsParams.set("language", SOSOVALUE_NEWS_LANGUAGE)
+      news = unwrap(await fetchSoSoValueJson(`/news/hot?${newsParams.toString()}`, headers))
+    } catch (error) {
+      messages.push(`SoSoValue hot news unavailable: ${error instanceof Error ? error.message : "request failed"}`)
+    }
+
+    let etf: { net_inflow?: number } | null = null
+    try {
+      etf = unwrap(await fetchSoSoValueJson("/etfs/IBIT/market-snapshot", headers)) as { net_inflow?: number } | null
+    } catch (error) {
+      messages.push(`SoSoValue ETF snapshot unavailable: ${error instanceof Error ? error.message : "request failed"}`)
+    }
+
+    const snapshotEntries: Array<readonly [string, SoSoSnapshot]> = []
+    try {
+      const currencies = await fetchSoSoValueCurrencies(headers)
+      const selected = ["BTC", "ETH", "SOL"].flatMap((symbol) => {
+        const match = currencies.find((currency) => currency.symbol?.toUpperCase() === symbol)
+        return match ? [match] : []
+      })
+
+      for (const currency of selected) {
+        try {
+          const payload = await fetchSoSoValueJson(`/currencies/${encodeURIComponent(currency.currency_id)}/market-snapshot`, headers)
+          snapshotEntries.push([currency.symbol.toUpperCase(), unwrap(payload) as SoSoSnapshot])
+        } catch (error) {
+          messages.push(`SoSoValue ${currency.symbol.toUpperCase()} snapshot unavailable: ${error instanceof Error ? error.message : "request failed"}`)
+        }
+      }
+    } catch (error) {
+      messages.push(`SoSoValue currency list unavailable: ${error instanceof Error ? error.message : "request failed"}`)
+    }
+
     const snapshots = Object.fromEntries(snapshotEntries)
     const newsItems = extractNewsItems(news)
-    const hasLiveIntel = Object.keys(snapshots).length > 0 || etf !== null || newsItems.length > 0
+    const hasLiveIntel = Object.keys(snapshots).length > 0 || etf !== null || newsItems.length > 0 || indices.length > 0 || macroEvents.length > 0
 
     const data: SoSoIntel = {
       status: hasLiveIntel ? "live" : "error",
       indexStatus,
+      macroStatus,
       snapshots,
       indices,
+      macroEvents,
+      macroRiskLevel: getMacroRiskLevel(macroEvents, macroStatus),
       etfNetFlowUsd: typeof etf?.net_inflow === "number" ? etf.net_inflow : null,
       hotNews: newsItems
         .map((item) => item.title)
@@ -236,20 +319,32 @@ async function fetchSoSoValueIntel(): Promise<SoSoIntel> {
 
     cachedSoSoIntel = {
       data,
-      expiresAt: Date.now() + 60_000,
+      expiresAt: Date.now() + 70_000,
     }
 
     return data
   } catch (error) {
-    return {
+    const data: SoSoIntel = {
       status: "error",
       indexStatus: "error",
+      macroStatus: "error",
       snapshots: {},
       indices: [],
+      macroEvents: [],
+      macroRiskLevel: "Unavailable",
       etfNetFlowUsd: null,
       hotNews: [],
       messages: [error instanceof Error ? error.message : "Unknown SoSoValue error"],
     }
+    if (error instanceof ProviderRateLimitError) {
+      sosovalueRetryAfterUntil = Date.now() + error.retryAfterMs
+    }
+
+    cachedSoSoIntel = {
+      data,
+      expiresAt: Date.now() + (error instanceof ProviderRateLimitError ? Math.min(error.retryAfterMs, 60_000) : 30_000),
+    }
+    return data
   }
 }
 
@@ -258,7 +353,7 @@ async function fetchSoSoValueCurrencies(headers: HeadersInit) {
     return cachedCurrencies.data
   }
 
-  const currenciesPayload = await fetchJson(`${SOSOVALUE_BASE_URL}/currencies`, headers)
+  const currenciesPayload = await fetchSoSoValueJson("/currencies", headers)
   const currencies = asArray<SoSoCurrency>(unwrap(currenciesPayload))
   cachedCurrencies = {
     data: currencies,
@@ -268,19 +363,23 @@ async function fetchSoSoValueCurrencies(headers: HeadersInit) {
 }
 
 async function fetchSoSoValueIndexes(headers: HeadersInit): Promise<IndexSignal[]> {
-  const listPayload = await fetchJson(`${SOSOVALUE_BASE_URL}/indices`, headers)
+  const listPayload = await fetchSoSoValueJson("/indices", headers)
   const availableTickers = asArray<string>(unwrap(listPayload))
-  const availableLookup = new Set(availableTickers.map((ticker) => ticker.toLowerCase()))
-  const targets = SOSOVALUE_INDEX_TARGETS.filter((target) => availableLookup.size === 0 || availableLookup.has(target.ticker.toLowerCase()))
+  const availableByLower = new Map(availableTickers.map((ticker) => [ticker.toLowerCase(), ticker]))
+  const targets = SOSOVALUE_INDEX_TARGETS.flatMap((target) => {
+    const apiTicker = availableByLower.get(target.ticker.toLowerCase())
+    return availableByLower.size === 0 || apiTicker ? [{ ...target, apiTicker: apiTicker ?? target.ticker }] : []
+  })
 
   const indices: IndexSignal[] = []
   for (const target of targets) {
     try {
-      const snapshot = unwrap(await fetchJson(`${SOSOVALUE_BASE_URL}/indices/${target.ticker}/market-snapshot`, headers))
+      const indexTicker = encodeURIComponent(target.apiTicker)
+      const snapshot = unwrap(await fetchSoSoValueJson(`/indices/${indexTicker}/market-snapshot`, headers))
       let constituents: IndexConstituent[] = []
 
       try {
-        const constituentsPayload = await fetchJson(`${SOSOVALUE_BASE_URL}/indices/${target.ticker}/constituents`, headers)
+        const constituentsPayload = await fetchSoSoValueJson(`/indices/${indexTicker}/constituents`, headers)
         constituents = asArray<{ symbol?: string; weight?: number }>(unwrap(constituentsPayload)).map<IndexConstituent>((item) => ({
           symbol: String(item.symbol ?? "").toUpperCase(),
           weight: toNumber(item.weight),
@@ -290,7 +389,7 @@ async function fetchSoSoValueIndexes(headers: HeadersInit): Promise<IndexSignal[
       }
 
       indices.push({
-        ticker: target.ticker,
+        ticker: target.apiTicker,
         name: target.name,
         venueSymbol: target.venueSymbol,
         price: pickNumber(snapshot, ["price"]),
@@ -315,6 +414,12 @@ async function fetchSoSoValueIndexes(headers: HeadersInit): Promise<IndexSignal[
   return indices
 }
 
+async function fetchSoSoValueMacroEvents(headers: HeadersInit): Promise<MacroEventSignal[]> {
+  const payload = await fetchSoSoValueJson("/macro/events", headers)
+  const items = asArray<SoSoMacroEvent>(unwrap(payload))
+  return items.flatMap(toMacroEventSignal).sort((a, b) => a.daysAway - b.daysAway || a.date.localeCompare(b.date)).slice(0, 8)
+}
+
 function buildPortfolioAssets(
   tickers: SoDexTicker[],
   snapshots: Record<string, SoSoSnapshot> = {},
@@ -334,7 +439,12 @@ function buildPortfolioAssets(
     const price = toNumber(ticker.lastPx) || toNumber(snapshot?.price) || toNumber(index?.price) || 0
     const high = toNumber(ticker.highPx) || toNumber(snapshot?.high_24h) || price
     const low = toNumber(ticker.lowPx) || toNumber(snapshot?.low_24h) || price
-    const change = index ? index.change24h : snapshot ? normalizeRatioPercent(snapshot.change_pct_24h) : normalizePercent(ticker.changePct)
+    const snapshotChange = pickNumber(snapshot, ["change_pct_24h", "24h_change_pct"])
+    const change = index
+      ? index.change24h
+      : Number.isFinite(snapshotChange)
+        ? normalizeRatioPercent(snapshotChange)
+        : normalizePercent(ticker.changePct)
     const volatility = price > 0 ? Math.abs(((high - low) / price) * 100) : Math.abs(change) * 1.5
 
     return {
@@ -380,7 +490,10 @@ function buildMarketSignals(
         sodexPerps: perpsStatus,
         sosovalue: sosovalue?.status ?? "unconfigured",
         sosovalueIndexes: sosovalue?.indexStatus ?? "unconfigured",
+        sosovalueMacro: sosovalue?.macroStatus ?? "unconfigured",
       },
+      macroEvents: sosovalue?.macroEvents ?? [],
+      macroRiskLevel: sosovalue?.macroRiskLevel ?? "Unavailable",
       message: spotStatus === "error" ? "SoDEX market data request failed." : "No live SoDEX market data was returned.",
       sourceMessages: [
         spotStatus === "error" ? "SoDEX spot request failed." : "SoDEX spot returned no tradable target markets.",
@@ -411,8 +524,8 @@ function buildMarketSignals(
         : "Mixed"
 
   const hotNews = sosovalue?.hotNews?.length ? sosovalue.hotNews : []
-  const riskWords = /(outflow|sell|crash|liquidat|hack|risk|fall|drop|bear|fear|cascade|debt|default)/i
-  const positiveWords = /(inflow|rally|growth|approve|accumulat|record|bull|recover)/i
+  const riskWords = /(outflow|sell|crash|liquidat|hack|risk|fall|drop|bear|fear|cascade|debt|default|流出|抛售|崩盘|清算|黑客|风险|下跌|暴跌|熊市|恐慌|违约)/i
+  const positiveWords = /(inflow|rally|growth|approve|accumulat|record|bull|recover|流入|反弹|增长|批准|增持|新高|牛市|复苏|回升)/i
   const riskMatches = hotNews.filter((title) => riskWords.test(title)).length
   const positiveMatches = hotNews.filter((title) => positiveWords.test(title)).length
   const sentiment = riskMatches > positiveMatches ? "Risk-off" : positiveMatches > riskMatches ? "Positive" : "Neutral"
@@ -427,6 +540,8 @@ function buildMarketSignals(
     etfNetFlowUsd: sosovalue?.etfNetFlowUsd ?? null,
     sentiment,
     hotNews,
+    macroEvents: sosovalue?.macroEvents ?? [],
+    macroRiskLevel: sosovalue?.macroRiskLevel ?? "Unavailable",
     indices: sosovalue?.indices ?? [],
     perps,
     sources: {
@@ -434,6 +549,7 @@ function buildMarketSignals(
       sodexPerps: perpsStatus,
       sosovalue: sosovalue?.status ?? "unconfigured",
       sosovalueIndexes: sosovalue?.indexStatus ?? "unconfigured",
+      sosovalueMacro: sosovalue?.macroStatus ?? "unconfigured",
     },
     message: sosovalue?.messages[0],
     sourceMessages: sosovalue?.messages,
@@ -477,11 +593,13 @@ function selectTickers(tickers: SoDexTicker[]) {
   return topByLiquidity.length > 0 ? topByLiquidity : directMatches
 }
 
-async function fetchJson(url: string, headers: HeadersInit = { Accept: "application/json" }) {
+async function fetchJson(url: string, headers: HeadersInit = { Accept: "application/json" }, beforeAttempt?: () => void) {
   let lastError: unknown = null
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
+      beforeAttempt?.()
+
       const response = await fetch(url, {
         headers: withDefaultHeaders(headers),
         cache: "no-store",
@@ -489,11 +607,17 @@ async function fetchJson(url: string, headers: HeadersInit = { Accept: "applicat
       })
 
       if (!response.ok) {
+        if (response.status === 429) {
+          throw new ProviderRateLimitError(`${response.status} ${response.statusText}`, parseRetryAfterMs(response.headers.get("Retry-After")))
+        }
+
         throw new Error(`${response.status} ${response.statusText}`)
       }
 
       return unwrap(await response.json())
     } catch (error) {
+      if (error instanceof ProviderRateLimitError) throw error
+
       lastError = error
       if (attempt < 2) {
         await wait(350 * (attempt + 1))
@@ -502,6 +626,29 @@ async function fetchJson(url: string, headers: HeadersInit = { Accept: "applicat
   }
 
   throw lastError instanceof Error ? lastError : new Error("Request failed")
+}
+
+async function fetchSoSoValueJson(path: string, headers: HeadersInit) {
+  if (sosovalueRetryAfterUntil > Date.now()) {
+    throw new ProviderRateLimitError("SoSoValue provider cooldown is active.", sosovalueRetryAfterUntil - Date.now())
+  }
+
+  try {
+    return await fetchJson(`${SOSOVALUE_BASE_URL}${path}`, headers, () => {
+      const quota = checkRateLimit("sosovalue-api-key", SOSOVALUE_PROVIDER_RATE_LIMIT, 60_000)
+      if (quota.limited) {
+        throw new ProviderRateLimitError(
+          "SoSoValue provider rate-limit guard is active. Retry after the current minute window resets.",
+          Math.max(1, quota.resetAt - Date.now()),
+        )
+      }
+    })
+  } catch (error) {
+    if (error instanceof ProviderRateLimitError) {
+      sosovalueRetryAfterUntil = Date.now() + error.retryAfterMs
+    }
+    throw error
+  }
 }
 
 function getTickerStatus(result: PromiseSettledResult<SoDexTicker[]>, tickers: SoDexTicker[]): DataSourceStatus {
@@ -623,6 +770,111 @@ function withDefaultHeaders(headers: HeadersInit) {
   return nextHeaders
 }
 
+function toMacroEventSignal(item: SoSoMacroEvent): MacroEventSignal[] {
+  if (typeof item.date !== "string" || !Array.isArray(item.events)) return []
+
+  const dateMs = Date.parse(`${item.date}T00:00:00.000Z`)
+  if (!Number.isFinite(dateMs)) return []
+
+  const today = new Date()
+  const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
+  const daysAway = Math.ceil((dateMs - todayUtc) / 86_400_000)
+  if (daysAway < 0 || daysAway > 21) return []
+
+  const events = item.events.filter((event): event is string => typeof event === "string" && event.trim().length > 0).map((event) => event.trim())
+  if (events.length === 0) return []
+
+  return [
+    {
+      date: item.date,
+      events,
+      daysAway,
+      importance: getMacroImportance(events),
+    },
+  ]
+}
+
+function getMacroRiskLevel(events: MacroEventSignal[], status: DataSourceStatus): MarketSignals["macroRiskLevel"] {
+  if (status !== "live") return "Unavailable"
+  if (events.some((event) => event.importance === "high" && event.daysAway <= 3)) return "Elevated"
+  if (events.some((event) => event.importance !== "low" && event.daysAway <= 7)) return "Watch"
+  return "Calm"
+}
+
+function getMacroImportance(events: string[]): MacroEventSignal["importance"] {
+  const eventText = events.join(" ")
+  if (/(cpi|pce|fomc|interest|rate|nonfarm|payroll|employment|unemployment|fed|gdp|inflation)/i.test(eventText)) {
+    return "high"
+  }
+
+  if (/(ppi|retail|jobless|pmi|ism|minutes|consumer|confidence|auction|speech)/i.test(eventText)) {
+    return "medium"
+  }
+
+  return "low"
+}
+
+function normalizeNewsLanguage(value: string | undefined) {
+  const allowed = new Set(["en", "zh", "tc", "ja", "vi", "es", "pt", "ru", "tr", "fr"])
+  const normalized = value?.trim().toLowerCase()
+  return normalized && allowed.has(normalized) ? normalized : "en"
+}
+
+function parseCsvEnv(value: string | undefined, fallback: string[]) {
+  const parsed =
+    value
+      ?.split(",")
+      .map((item) => item.trim())
+      .filter(Boolean) ?? []
+
+  return parsed.length > 0 ? parsed : fallback
+}
+
+function parseIndexTargetsEnv(
+  value: string | undefined,
+  fallback: Array<{ ticker: string; name: string; venueSymbol: string }>,
+) {
+  const parsed =
+    value
+      ?.split(",")
+      .flatMap((item) => {
+        const [ticker, name, venueSymbol] = item.split(":").map((part) => part.trim())
+        return ticker && name && venueSymbol ? [{ ticker, name, venueSymbol }] : []
+      }) ?? []
+
+  return parsed.length > 0 ? parsed : fallback
+}
+
+function readUrlEnv(name: string, fallback: string) {
+  return readEnv(name, fallback).replace(/\/+$/, "")
+}
+
+function readSecretEnv(name: string) {
+  const value = process.env[name]?.trim()
+  return value && !isPlaceholderValue(value) ? value : ""
+}
+
+function readEnv(name: string, fallback: string) {
+  const value = process.env[name]?.trim()
+  return value && !isPlaceholderValue(value) ? value : fallback
+}
+
+function isPlaceholderValue(value: string) {
+  return /^(your|replace|change)_/i.test(value) || value === "your_sosovalue_api_key_here"
+}
+
 function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function parseRetryAfterMs(value: string | null) {
+  if (!value) return 60_000
+
+  const seconds = Number(value)
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.max(1_000, seconds * 1_000)
+
+  const date = Date.parse(value)
+  if (Number.isFinite(date)) return Math.max(1_000, date - Date.now())
+
+  return 60_000
 }

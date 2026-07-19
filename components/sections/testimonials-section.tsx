@@ -7,12 +7,12 @@ const evidence = [
   {
     icon: Database,
     title: "Live Source Coverage",
-    body: "SoDEX spot, SoDEX perps, SoSoValue market snapshots, hot news, ETF flow, and SSI index snapshots are tracked as separate source states.",
+    body: "SoDEX spot, SoDEX perps, SoSoValue snapshots, hot news, ETF flow, SSI indexes, and Macro events are tracked as separate source states.",
   },
   {
     icon: LineChart,
     title: "Transparent Risk Model",
-    body: "The dashboard exposes asset movement, liquidity, sector, ETF, sentiment, SSI stress, and hedge-coverage weights.",
+    body: "The dashboard exposes movement, liquidity, sector, ETF, sentiment, SSI stress, Macro, and hedge-coverage weights.",
   },
   {
     icon: FileCheck2,
@@ -26,7 +26,7 @@ const evidence = [
   },
 ]
 
-const rails = ["SoSoValue", "SoSoValue Indexes", "SoDEX Spot", "SoDEX Perps", "ValueChain", "EIP-712"]
+const rails = ["SoSoValue", "SoSoValue Indexes", "SoSoValue Macro", "SoDEX Spot", "SoDEX Perps", "ValueChain", "EIP-712"]
 
 export function TestimonialsSection() {
   return (
@@ -39,7 +39,7 @@ export function TestimonialsSection() {
           viewport={{ once: true }}
           className="mx-auto mb-12 max-w-2xl text-center"
         >
-          <p className="mb-4 text-sm font-medium uppercase tracking-wide text-zinc-500">Wave 2 Evidence</p>
+          <p className="mb-4 text-sm font-medium uppercase tracking-wide text-zinc-500">Wave 3 Evidence</p>
           <h2 className="font-display text-4xl font-bold tracking-tight text-zinc-100 md:text-5xl">
             Built around verifiable protection signals
           </h2>

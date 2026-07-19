@@ -1,3 +1,9 @@
 allowBuilds:
   sharp: true
   unrs-resolver: true
+
+overrides:
+  "@babel/core": 7.29.7
+  baseline-browser-mapping: 2.10.43
+  browserslist: 4.28.6
+  postcss: 8.5.19

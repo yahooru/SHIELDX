@@ -12,6 +12,8 @@ contract ShieldXProtectionRegistry {
     bytes32 private constant VERSION_HASH = keccak256("1");
     uint256 private constant SECP256K1_HALF_ORDER =
         0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0;
+    uint256 public constant MAX_SIGNATURE_AGE = 10 minutes;
+    uint256 public constant MAX_CLOCK_SKEW = 1 minutes;
 
     struct ProtectionProof {
         address user;
@@ -47,6 +49,8 @@ contract ShieldXProtectionRegistry {
         require(mode >= 1 && mode <= 3, "ShieldX: invalid mode");
         require(riskScore <= 100, "ShieldX: invalid risk");
         require(signedAt != 0, "ShieldX: invalid timestamp");
+        require(signedAt <= block.timestamp + MAX_CLOCK_SKEW, "ShieldX: future timestamp");
+        require(signedAt + MAX_SIGNATURE_AGE >= block.timestamp, "ShieldX: expired timestamp");
         require(proofs[planHash].user == address(0), "ShieldX: plan exists");
         require(_recoverSigner(_intentDigest(msg.sender, mode, riskScore, planHash, signedAt), signature) == msg.sender, "ShieldX: invalid signature");
 

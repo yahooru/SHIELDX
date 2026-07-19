@@ -1,6 +1,5 @@
 import Link from "next/link"
 import { ArrowRight } from "lucide-react"
-import { LiquidCtaButton } from "@/components/buttons/liquid-cta-button"
 
 export function CtaSection() {
   return (
@@ -11,8 +10,12 @@ export function CtaSection() {
           Connect your wallet, choose a protection level, sign the intent, and anchor a ValueChain proof when you are ready.
         </p>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-          <Link href="/dashboard">
-            <LiquidCtaButton>Launch Dashboard</LiquidCtaButton>
+          <Link
+            href="/dashboard"
+            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-zinc-700 bg-zinc-100 px-6 py-3 text-sm font-semibold text-zinc-950 transition-colors hover:bg-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 sm:w-auto"
+          >
+            Launch Dashboard
+            <ArrowRight className="h-4 w-4" />
           </Link>
           <Link
             href="#flow"

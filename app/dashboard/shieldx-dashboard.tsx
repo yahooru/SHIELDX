@@ -8,8 +8,10 @@ import {
   Activity,
   AlertTriangle,
   BarChart3,
+  CalendarClock,
   CheckCircle2,
   Database,
+  Download,
   ExternalLink,
   Gauge,
   History,
@@ -42,6 +44,7 @@ import {
   type RiskContribution,
   type StressScenario,
 } from "@/lib/shieldx"
+import { buildAccountAccessMessage, type ShieldXEnvironment } from "@/lib/shieldx-env"
 import { cn } from "@/lib/utils"
 
 interface EthereumProvider {
@@ -58,7 +61,7 @@ declare global {
 
 interface MarketResponse {
   generatedAt: string
-  environment: "mainnet" | "testnet"
+  environment: ShieldXEnvironment
   assets: PortfolioAsset[]
   signals: MarketSignals
 }
@@ -99,7 +102,7 @@ interface ProtectionRecord {
   mode: ProtectionModeId
   riskScore: number
   orderCount: number
-  environment: "mainnet" | "testnet"
+  environment: ShieldXEnvironment
   signedAt: string
   anchoredAt?: string
   txHash?: Hex
@@ -111,11 +114,17 @@ const RECORDS_STORAGE_KEY = "shieldx.protection.records"
 const DASHBOARD_VIEWS = [
   { id: "protect", label: "Protect", icon: ShieldCheck },
   { id: "signals", label: "Signals", icon: LineChart },
+  { id: "macro", label: "Macro", icon: CalendarClock },
   { id: "validation", label: "Validation", icon: ListChecks },
   { id: "records", label: "Records", icon: History },
 ] as const
 
 type DashboardViewId = (typeof DASHBOARD_VIEWS)[number]["id"]
+
+const VALUECHAIN_MAINNET_RPC_URL = process.env.NEXT_PUBLIC_VALUECHAIN_MAINNET_RPC_URL?.trim() || "https://mainnet.valuechain.xyz"
+const VALUECHAIN_MAINNET_EXPLORER_URL = process.env.NEXT_PUBLIC_VALUECHAIN_MAINNET_EXPLORER_URL?.trim() || "https://main-scan.valuechain.xyz"
+const VALUECHAIN_TESTNET_RPC_URL = process.env.NEXT_PUBLIC_VALUECHAIN_TESTNET_RPC_URL?.trim() || "https://testnet-v1.valuechain.xyz"
+const VALUECHAIN_TESTNET_EXPLORER_URL = process.env.NEXT_PUBLIC_VALUECHAIN_TESTNET_EXPLORER_URL?.trim() || "https://testnet.sodex.com/explorer"
 
 const VALUECHAIN_NETWORKS = {
   mainnet: {
@@ -123,16 +132,16 @@ const VALUECHAIN_NETWORKS = {
     chainId: 286623,
     chainIdHex: "0x45f9f",
     chainName: "ValueChain",
-    rpcUrls: [process.env.NEXT_PUBLIC_VALUECHAIN_MAINNET_RPC_URL ?? "https://mainnet.valuechain.xyz"],
-    blockExplorerUrls: [process.env.NEXT_PUBLIC_VALUECHAIN_MAINNET_EXPLORER_URL ?? "https://main-scan.valuechain.xyz"],
+    rpcUrls: [VALUECHAIN_MAINNET_RPC_URL],
+    blockExplorerUrls: [VALUECHAIN_MAINNET_EXPLORER_URL],
   },
   testnet: {
     label: "Testnet",
     chainId: 138565,
     chainIdHex: "0x21d45",
     chainName: "ValuechainStaging",
-    rpcUrls: [process.env.NEXT_PUBLIC_VALUECHAIN_TESTNET_RPC_URL ?? "https://testnet-v1.valuechain.xyz"],
-    blockExplorerUrls: [process.env.NEXT_PUBLIC_VALUECHAIN_TESTNET_EXPLORER_URL ?? "https://testnet.sodex.com/explorer"],
+    rpcUrls: [VALUECHAIN_TESTNET_RPC_URL],
+    blockExplorerUrls: [VALUECHAIN_TESTNET_EXPLORER_URL],
   },
 }
 
@@ -153,7 +162,7 @@ const SHIELDX_REGISTRY_ABI = [
 ] as const
 
 export function ShieldXDashboard() {
-  const [environment, setEnvironment] = useState<"mainnet" | "testnet">("mainnet")
+  const [environment, setEnvironment] = useState<ShieldXEnvironment>("mainnet")
   const [view, setView] = useState<DashboardViewId>("protect")
   const [mode, setMode] = useState<ProtectionModeId>("balanced")
   const [market, setMarket] = useState<MarketResponse | null>(null)
@@ -161,6 +170,7 @@ export function ShieldXDashboard() {
   const [activation, setActivation] = useState<ActivationState | null>(null)
   const [records, setRecords] = useState<ProtectionRecord[]>([])
   const [account, setAccount] = useState<SoDexAccountState | null>(null)
+  const [accountError, setAccountError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isActivating, setIsActivating] = useState(false)
   const [isAnchoring, setIsAnchoring] = useState(false)
@@ -174,7 +184,7 @@ export function ShieldXDashboard() {
       const response = await fetch(`/api/market?env=${environment}`, { cache: "no-store" })
 
       if (!response.ok) {
-        throw new Error("Market intelligence is unavailable.")
+        throw new Error(await readApiError(response, "Market intelligence is unavailable."))
       }
 
       setMarket((await response.json()) as MarketResponse)
@@ -191,16 +201,14 @@ export function ShieldXDashboard() {
   }, [loadMarket])
 
   useEffect(() => {
-    setActivation(null)
-  }, [environment])
-
-  useEffect(() => {
     setRecords(readProtectionRecords())
   }, [])
 
   useEffect(() => {
+    setAccount(null)
+    setAccountError(null)
+
     if (!wallet?.address) {
-      setAccount(null)
       return
     }
 
@@ -209,16 +217,34 @@ export function ShieldXDashboard() {
 
     async function loadAccount() {
       try {
-        const response = await fetch(`/api/sodex/account?env=${environment}&address=${address}`, { cache: "no-store" })
+        const message = buildAccountAccessMessage({
+          address,
+          environment,
+          issuedAt: new Date().toISOString(),
+        })
+        const signature = await signAccountAccessMessage(window.ethereum, address, message)
+        const response = await fetch(`/api/sodex/account?env=${environment}&address=${address}`, {
+          cache: "no-store",
+          headers: {
+            "x-shieldx-account-message": message,
+            "x-shieldx-account-signature": signature,
+          },
+        })
 
         if (!response.ok) {
-          return
+          throw new Error(await readApiError(response, "SoDEX account data is unavailable."))
         }
 
         const data = (await response.json()) as SoDexAccountState
-        if (!cancelled) setAccount(data)
-      } catch {
-        if (!cancelled) setAccount(null)
+        if (!cancelled) {
+          setAccount(data)
+          setAccountError(null)
+        }
+      } catch (loadError) {
+        if (!cancelled) {
+          setAccount(null)
+          setAccountError(loadError instanceof Error ? loadError.message : "SoDEX account data is unavailable.")
+        }
       }
     }
 
@@ -275,7 +301,21 @@ export function ShieldXDashboard() {
   const canActivate = hasLiveSoDexSpot && hasRequiredIntel && activePlan.orders.length > 0
   const sourceLabel = getSourceLabel(signals)
   const registryAddress = getRegistryAddress(environment)
-  const activationCta = !hasLiveSoDexSpot ? "Waiting for SoDEX" : !hasRequiredIntel ? "Waiting for Intel" : "Protect My Portfolio"
+  const activationCta = !hasLiveSoDexSpot ? "Waiting for SoDEX" : !hasRequiredIntel ? "Waiting for Intel" : "Sign Protection Intent"
+  const protectionSnapshotKey = useMemo(() => {
+    const assetKey = assets
+      .map((asset) => `${asset.venueSymbol}:${asset.allocation}:${asset.price}:${asset.change24h}:${asset.walletValueUsd ?? 0}`)
+      .join("|")
+    const sourceKey = Object.entries(signals.sources)
+      .map(([key, status]) => `${key}:${status}`)
+      .join("|")
+
+    return [environment, mode, wallet?.address ?? "no-wallet", market?.generatedAt ?? "no-market", assetKey, sourceKey, signals.macroRiskLevel].join("::")
+  }, [assets, environment, market?.generatedAt, mode, signals.macroRiskLevel, signals.sources, wallet?.address])
+
+  useEffect(() => {
+    setActivation(null)
+  }, [protectionSnapshotKey])
 
   async function connectWallet() {
     if (!window.ethereum) {
@@ -299,7 +339,7 @@ export function ShieldXDashboard() {
   async function switchToValueChain() {
     if (!window.ethereum) {
       setError("No injected wallet found. Install MetaMask or another EVM wallet.")
-      return
+      throw new Error("No injected wallet found. Install MetaMask or another EVM wallet.")
     }
 
     try {
@@ -325,13 +365,22 @@ export function ShieldXDashboard() {
             },
           ],
         })
+        await window.ethereum.request({
+          method: "wallet_switchEthereumChain",
+          params: [{ chainId: network.chainIdHex }],
+        })
       } else {
         throw switchError
       }
     }
 
     const chainId = (await window.ethereum.request({ method: "eth_chainId" })) as string
+    if (chainId.toLowerCase() !== network.chainIdHex.toLowerCase()) {
+      throw new Error(`Switch your wallet to ${network.chainName} before signing.`)
+    }
+
     setWallet((current) => (current ? { ...current, chainId } : current))
+    return chainId
   }
 
   async function activateProtection() {
@@ -340,14 +389,16 @@ export function ShieldXDashboard() {
 
     try {
       if (!canActivate) {
-        throw new Error("Live SoDEX, SoSoValue, and SoSoValue Index data are required before ShieldX can activate protection.")
+        throw new Error("Live SoDEX, SoSoValue, and SSI Index data are required before ShieldX can activate protection.")
       }
 
       const nextWallet = wallet ?? (await connectWallet())
       if (!nextWallet) return
+      let activeWallet = nextWallet
 
-      if (!isOnValueChain) {
-        await switchToValueChain()
+      if (activeWallet.chainId.toLowerCase() !== network.chainIdHex.toLowerCase()) {
+        const chainId = await switchToValueChain()
+        activeWallet = { ...activeWallet, chainId }
       }
 
       const plan = buildProtectionPlan(mode, assets, signals)
@@ -356,8 +407,8 @@ export function ShieldXDashboard() {
       }
 
       const intentTimestamp = Math.floor(Date.now() / 1000)
-      const planHash = await sha256Hex(JSON.stringify({ plan, wallet: nextWallet.address, environment }))
-      const signature = await signProtectionIntent(nextWallet.address, planHash, plan, intentTimestamp)
+      const planHash = await sha256Hex(JSON.stringify({ plan, wallet: activeWallet.address, environment }))
+      const signature = await signProtectionIntent(activeWallet.address, planHash, plan, intentTimestamp)
       const signedPlan: ProtectionPlan = {
         ...plan,
         orders: plan.orders.map((order) => ({ ...order, status: "signed" })),
@@ -446,7 +497,7 @@ export function ShieldXDashboard() {
     setError(null)
 
     try {
-      if (!isOnValueChain) {
+      if (wallet.chainId.toLowerCase() !== network.chainIdHex.toLowerCase()) {
         await switchToValueChain()
       }
 
@@ -613,8 +664,8 @@ export function ShieldXDashboard() {
 
           <div className="mt-6 flex flex-col gap-4 rounded-xl border border-zinc-800 bg-zinc-950/70 p-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <p className="font-heading text-lg font-semibold text-zinc-100">One click protection</p>
-              <p className="mt-1 text-sm text-zinc-500">EIP-712 signed intent, SoDEX review stack, ValueChain proof.</p>
+              <p className="font-heading text-lg font-semibold text-zinc-100">Protection intent</p>
+              <p className="mt-1 text-sm text-zinc-500">Review the SoDEX order stack, sign the EIP-712 intent, then anchor proof on ValueChain.</p>
             </div>
             <LiquidCtaButton
               onClick={activateProtection}
@@ -784,6 +835,7 @@ export function ShieldXDashboard() {
           <InfoRow label="Sentiment" value={signals.sentiment} />
           <InfoRow label="ETF flow" value={formatUsd(signals.etfNetFlowUsd)} />
           <InfoRow label="SSI drawdown" value={formatPct(-signals.ssiDrawdownPct)} />
+          <InfoRow label="Macro watch" value={signals.macroRiskLevel} />
           <InfoRow label="Hedge coverage" value={`${signals.hedgeCoveragePct}%`} />
         </div>
         <div className="mt-5 space-y-3">
@@ -807,10 +859,11 @@ export function ShieldXDashboard() {
           <h2 className="font-heading text-xl font-semibold text-zinc-100">Source Health</h2>
         </div>
         <div className="space-y-3">
-          <SourceHealthRow label="SoDEX spot" status={signals.sources.sodex} detail={`${assets.length} selected markets`} />
+          <SourceHealthRow label="SoDEX spot" status={signals.sources.sodex} detail={`${marketAssets.length} selected markets`} />
           <SourceHealthRow label="SoDEX perps" status={signals.sources.sodexPerps} detail={`${signals.perps.length} hedge markets`} />
           <SourceHealthRow label="SoSoValue" status={signals.sources.sosovalue} detail={`${signals.hotNews.length} hot-news signals`} />
           <SourceHealthRow label="SoSoValue Indexes" status={signals.sources.sosovalueIndexes} detail={`${signals.indices.length} index snapshots`} />
+          <SourceHealthRow label="SoSoValue Macro" status={signals.sources.sosovalueMacro} detail={`${signals.macroEvents.length} upcoming event groups`} />
         </div>
         {signals.sourceMessages?.length ? (
           <div className="mt-5 space-y-2">
@@ -824,6 +877,69 @@ export function ShieldXDashboard() {
       </Panel>
     </div>
   )
+
+  const renderMacroView = () => {
+    const macroContribution = risk.contributions.find((contribution) => contribution.id === "macro-calendar")
+    const macroSourceMessage = signals.sourceMessages?.find((message) => message.includes("SoSoValue Macro"))
+
+    return (
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_0.9fr]">
+        <Panel>
+          <div className="mb-5 flex items-center gap-3">
+            <CalendarClock className="h-5 w-5 text-zinc-400" />
+            <h2 className="font-heading text-xl font-semibold text-zinc-100">Macro Event Watch</h2>
+          </div>
+          <div className="space-y-3">
+            {signals.sources.sosovalueMacro !== "live" ? (
+              <EmptyState title="Macro source unavailable" body={macroSourceMessage ?? "SoSoValue Macro did not return live event data for this refresh."} />
+            ) : signals.macroEvents.length > 0 ? (
+              signals.macroEvents.map((event) => (
+                <div key={`${event.date}-${event.events.join("-")}`} className="rounded-xl border border-zinc-800/60 bg-zinc-950/60 p-4">
+                  <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="font-heading font-semibold text-zinc-100">{formatMacroDate(event.date)}</p>
+                      <p className="mt-1 text-sm text-zinc-500">{formatDaysAway(event.daysAway)}</p>
+                    </div>
+                    <StatusPill tone={event.importance === "high" ? "bad" : event.importance === "medium" ? "warn" : "default"}>
+                      {event.importance}
+                    </StatusPill>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {event.events.slice(0, 4).map((name) => (
+                      <StatusPill key={`${event.date}-${name}`}>{name}</StatusPill>
+                    ))}
+                  </div>
+                </div>
+              ))
+            ) : (
+              <EmptyState title="No macro events returned" body="The macro watch becomes live when SoSoValue returns dated event groups for the next risk window." />
+            )}
+          </div>
+        </Panel>
+
+        <div className="space-y-6">
+          <Panel>
+            <div className="mb-5 flex items-center gap-3">
+              <Gauge className="h-5 w-5 text-zinc-400" />
+              <h2 className="font-heading text-xl font-semibold text-zinc-100">Macro Bias</h2>
+            </div>
+            <div className="space-y-3 text-sm">
+              <InfoRow label="Risk level" value={signals.macroRiskLevel} />
+              <InfoRow label="Source" value={signals.sources.sosovalueMacro} />
+              <InfoRow label="Next event" value={signals.macroEvents[0] ? formatDaysAway(signals.macroEvents[0].daysAway) : "n/a"} />
+              <InfoRow label="Risk points" value={macroContribution ? `${macroContribution.points > 0 ? "+" : ""}${macroContribution.points.toFixed(1)}` : "n/a"} />
+            </div>
+          </Panel>
+
+          {macroContribution ? (
+            <RiskWeightRow contribution={macroContribution} />
+          ) : (
+            <EmptyState title="Macro weight unavailable" body="Risk contribution appears after live SoDEX and SoSoValue sources return." />
+          )}
+        </div>
+      </div>
+    )
+  }
 
   const renderValidationView = () => (
     <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_0.9fr]">
@@ -880,9 +996,20 @@ export function ShieldXDashboard() {
   const renderRecordsView = () => (
     <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_0.9fr]">
       <Panel>
-        <div className="mb-5 flex items-center gap-3">
-          <History className="h-5 w-5 text-zinc-400" />
-          <h2 className="font-heading text-xl font-semibold text-zinc-100">Protection Records</h2>
+        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <History className="h-5 w-5 text-zinc-400" />
+            <h2 className="font-heading text-xl font-semibold text-zinc-100">Protection Records</h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => exportProtectionRecords(records)}
+            disabled={records.length === 0}
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-800 px-3 py-2 text-sm font-medium text-zinc-300 transition-colors hover:border-zinc-700 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Download className="h-4 w-4" />
+            Export
+          </button>
         </div>
         <div className="space-y-3">
           {records.length > 0 ? (
@@ -914,7 +1041,11 @@ export function ShieldXDashboard() {
             <InfoRow label="Perps orders" value={summarizeCollection(account?.perps?.openOrders)} />
             <InfoRow label="Open positions" value={summarizeCollection(account?.perps?.openPositions)} />
           </div>
-          {account?.errors?.length ? <p className="mt-4 text-sm leading-6 text-zinc-500">{account.errors[0]}</p> : null}
+          {accountError ? (
+            <p className="mt-4 text-sm leading-6 text-amber-200">{accountError}</p>
+          ) : account?.errors?.length ? (
+            <p className="mt-4 text-sm leading-6 text-zinc-500">{account.errors[0]}</p>
+          ) : null}
         </Panel>
       </div>
     </div>
@@ -972,7 +1103,7 @@ export function ShieldXDashboard() {
           </div>
         ) : null}
 
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <MetricCard icon={Activity} label="Portfolio Risk" value={hasLiveSoDexSpot ? `${risk.score}/100` : "n/a"} detail={risk.level} />
           <MetricCard
             icon={ShieldCheck}
@@ -982,6 +1113,7 @@ export function ShieldXDashboard() {
           />
           <MetricCard icon={Lock} label="Protected Funds" value={hasLiveSoDexSpot ? `${risk.protectedFundsPct}%` : "n/a"} detail={`${modeLabel(mode)} mode`} />
           <MetricCard icon={Radio} label="Hedge Coverage" value={`${signals.hedgeCoveragePct}%`} detail={formatUsd(signals.perpsLiquidityUsd)} />
+          <MetricCard icon={CalendarClock} label="Macro Watch" value={signals.macroRiskLevel} detail={`${signals.macroEvents.length} event groups`} />
         </div>
 
         <div className="mt-6 flex flex-wrap gap-2 rounded-xl border border-zinc-800/70 bg-zinc-900/50 p-2">
@@ -1006,9 +1138,11 @@ export function ShieldXDashboard() {
           ? renderProtectView()
           : view === "signals"
             ? renderSignalsView()
-            : view === "validation"
-              ? renderValidationView()
-              : renderRecordsView()}
+            : view === "macro"
+              ? renderMacroView()
+              : view === "validation"
+                ? renderValidationView()
+                : renderRecordsView()}
       </div>
     </section>
   )
@@ -1036,7 +1170,7 @@ function MetricCard({
         <Icon className="h-5 w-5 text-zinc-400" />
       </div>
       <p className="text-sm text-zinc-500">{label}</p>
-      <p className="font-display mt-1 text-3xl font-bold text-zinc-100">{value}</p>
+      <p className="font-display mt-1 text-2xl font-bold text-zinc-100 [overflow-wrap:anywhere] sm:text-3xl">{value}</p>
       <p className="mt-1 text-sm text-zinc-500">{detail}</p>
     </motion.div>
   )
@@ -1351,9 +1485,10 @@ function getSourceLabel(signals: MarketSignals) {
     signals.sources.sodexPerps === "live",
     signals.sources.sosovalue === "live",
     signals.sources.sosovalueIndexes === "live",
+    signals.sources.sosovalueMacro === "live",
   ].filter(Boolean).length
 
-  if (liveCount === 4) return "All sources live"
+  if (liveCount === 5) return "All sources live"
   if (signals.sources.sodex === "live") return "Partial live intelligence"
   return "Market data unavailable"
 }
@@ -1370,7 +1505,8 @@ function getRegistryAddress(environment: "mainnet" | "testnet"): Address | undef
       ? process.env.NEXT_PUBLIC_SHIELDX_REGISTRY_MAINNET
       : process.env.NEXT_PUBLIC_SHIELDX_REGISTRY_TESTNET
 
-  return address && isAddress(address) ? address : undefined
+  const trimmed = address?.trim()
+  return trimmed && isAddress(trimmed) ? trimmed : undefined
 }
 
 function shortAddress(address: string) {
@@ -1387,6 +1523,15 @@ function textToHex(value: string) {
     .join("")}`
 }
 
+async function signAccountAccessMessage(provider: EthereumProvider | undefined, address: string, message: string) {
+  if (!provider) throw new Error("Wallet provider unavailable.")
+
+  return (await provider.request({
+    method: "personal_sign",
+    params: [textToHex(message), address],
+  })) as Hex
+}
+
 async function sha256Hex(value: string): Promise<`0x${string}`> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))
   const hash = Array.from(new Uint8Array(digest))
@@ -1394,6 +1539,15 @@ async function sha256Hex(value: string): Promise<`0x${string}`> {
     .join("")
 
   return `0x${hash}`
+}
+
+async function readApiError(response: Response, fallback: string) {
+  try {
+    const payload = (await response.json()) as { error?: unknown }
+    return typeof payload.error === "string" && payload.error.trim().length > 0 ? payload.error : fallback
+  } catch {
+    return fallback
+  }
 }
 
 function summarizeCollection(value: unknown) {
@@ -1408,8 +1562,39 @@ function summarizeCollection(value: unknown) {
   return "0"
 }
 
+function exportProtectionRecords(records: ProtectionRecord[]) {
+  if (typeof window === "undefined" || records.length === 0) return
+
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    source: "ShieldX local proof records",
+    records,
+  }
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" })
+  const url = window.URL.createObjectURL(blob)
+  const anchor = window.document.createElement("a")
+  anchor.href = url
+  anchor.download = `shieldx-protection-records-${new Date().toISOString().slice(0, 10)}.json`
+  window.document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  window.URL.revokeObjectURL(url)
+}
+
 function isProviderError(error: unknown): error is { code: number } {
   return typeof error === "object" && error !== null && "code" in error && typeof (error as { code: unknown }).code === "number"
+}
+
+function formatMacroDate(value: string) {
+  const date = new Date(`${value}T00:00:00.000Z`)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(date)
+}
+
+function formatDaysAway(daysAway: number) {
+  if (daysAway === 0) return "Today"
+  if (daysAway === 1) return "Tomorrow"
+  return `In ${daysAway} days`
 }
 
 function readProtectionRecords(): ProtectionRecord[] {
